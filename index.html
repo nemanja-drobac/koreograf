@@ -243,13 +243,13 @@ function figTokens(f){if(f.seq&&f.seq.length){const o=[];f.seq.forEach(q=>{const
 const seqText=f=>(f.seq||[]).map(q=>{const st=stepBy(q.id);return st?st.n+(q.x>1?' ×'+q.x:''):''}).filter(Boolean).join(', ');
 function syncSteps(f){f.steps=figTokens(f).map(x=>x[0]).join(' ')}
 function resample(pts,n){const m=pts.length;return Array.from({length:n},(_,i)=>{const t=n>1?i*(m-1)/(n-1):0,a=Math.floor(t),b=Math.min(m-1,a+1),k=t-a;return[pts[a][0]+(pts[b][0]-pts[a][0])*k,pts[a][1]+(pts[b][1]-pts[a][1])*k]})}
-const FORMS=[['kolo','Kolo'],['polukrug','Polukrug'],['linija','Linija'],['dvije-linije','Dvije linije'],['kolona','Kolona'],['dvije-kolone','Dvije kolone'],['parovi','Parovi u krugu'],['v','Klin (V)'],['dijagonala','Dijagonala'],['sah','Šah raspored'],['spirala','Puž']];
+const FORMS=[['kolo','Kolo'],['polukrug','Polukrug'],['linija','Linija'],['dvije-linije','Dvije linije'],['kolona','Kolona'],['dvije-kolone','Dvije kolone'],['parovi','Parovi u krugu'],['v','Klin (V)'],['dijagonala','Dijagonala'],['sah','Šah raspored'],['spirala','Puž'],['trokut','Trokut'],['kvadrat','Kvadrat'],['dva-kola','Dva kola']];
 const DEF={rows:[{age:'srednji',boys:10,girls:6,gr:'mz'}],bpm:120,meter:'2/4',dur:2.5,w:12,h:8};
 const ALLROWS=[{age:'najmladji',boys:4,girls:4,gr:'1'},{age:'mladji',boys:5,girls:5,gr:'1'},{age:'srednji',boys:6,girls:6,gr:'mz'},{age:'stariji',boys:6,girls:6,gr:'mz'},{age:'odrasli',boys:6,girls:6,gr:'mz'}];
 let genRows=null,editPhase='start',delAsk=null,DL=null,rec=null,vidBlob=null,vidExt='mp4',srcNode=null,recDest=null;
 
 let P=null,selFig=0,sel=new Set(),view='edit',tab='fig',curBar=0,playing=false,metro=true,speed=1,ppb=16,multi=false,snap=false;
-let fopt={ord:'alt',sp:.8,perG:false},undoS=[],redoS=[],peaks=null,hasAudio=false,ac=null,genAsk=false,taps=[];
+let fopt={ord:'poz',sp:.8,perG:false},undoS=[],redoS=[],peaks=null,hasAudio=false,ac=null,genAsk=false,taps=[];
 const au=$('#au'),svg=$('#stage');
 
 /* ---------- vrijeme ---------- */
@@ -270,7 +270,10 @@ function centroid(pos,ids){let x=0,y=0,n=0;for(const id of ids){const p=pos[id];
 function shape(t,n,sp){
   if(String(t).startsWith('my:')){const F=LIB.forms.find(x=>x.id===t.slice(3));if(F&&F.pts.length&&n)return resample(F.pts,n);t='kolo'}
   const o=[],PI=Math.PI;if(!n)return o;
-  for(let i=0;i<n;i++){
+  if(t==='trokut'||t==='kvadrat'){const k=t==='trokut'?3:4,L=Math.max(n,k)*sp,R=L/(2*k*Math.sin(PI/k)),V=Array.from({length:k},(_,j)=>{const a=PI/2+2*PI*j/k+(k===4?PI/4:0);return[R*Math.cos(a),R*Math.sin(a)]});
+    for(let i=0;i<n;i++){let d=i*L/n;for(let j=0;j<k;j++){const A=V[j],B=V[(j+1)%k],sl=Math.hypot(B[0]-A[0],B[1]-A[1]);if(d<=sl+1e-9||j===k-1){const q=Math.min(1,d/sl);o.push([A[0]+(B[0]-A[0])*q,A[1]+(B[1]-A[1])*q]);break}d-=sl}}}
+  else if(t==='dva-kola'){const h=Math.ceil(n/2),r=Math.max(.6,h*sp/(2*PI));for(let i=0;i<n;i++){const l=i<h,m=l?h:n-h,j=l?i:i-h,a=PI/2+2*PI*j/m;o.push([(l?-1:1)*(r+sp*.5)+r*Math.cos(a),r*Math.sin(a)])}}
+  else for(let i=0;i<n;i++){
     if(t==='kolo'){const r=Math.max(.6,n*sp/(2*PI)),a=PI/2+2*PI*i/n;o.push([r*Math.cos(a),r*Math.sin(a)])}
     else if(t==='polukrug'){const r=Math.max(.9,(n-1)*sp/PI),a=PI+PI*(n>1?i/(n-1):.5);o.push([r*Math.cos(a),r*Math.sin(a)])}
     else if(t==='linija')o.push([(i-(n-1)/2)*sp,0]);
@@ -295,11 +298,41 @@ function orderIds(ids,mode){
 }
 const dmap=()=>Object.fromEntries(P.dancers.map(d=>[d.id,d]));
 const gmap=()=>Object.fromEntries(P.groups.map(g=>[g.id,g]));
+/* Optimalna dodjela mjesta: C[i][j] = cijena da plesač i ode na mjesto j. Vraća a[i] = mjesto plesača i. */
+function hungarian(C){const n=C.length,u=new Float64Array(n+1),v=new Float64Array(n+1),p=new Int32Array(n+1),way=new Int32Array(n+1);
+  for(let i=1;i<=n;i++){p[0]=i;let j0=0;const minv=new Float64Array(n+1).fill(Infinity),used=new Uint8Array(n+1);
+    do{used[j0]=1;const i0=p[j0];let d=Infinity,j1=0;for(let j=1;j<=n;j++)if(!used[j]){const c=C[i0-1][j-1]-u[i0]-v[j];if(c<minv[j]){minv[j]=c;way[j]=j0}if(minv[j]<d){d=minv[j];j1=j}}
+      for(let j=0;j<=n;j++)if(used[j]){u[p[j]]+=d;v[j]-=d}else minv[j]-=d;j0=j1}while(p[j0]!==0);
+    do{const j1=way[j0];p[j0]=p[j1];j0=j1}while(j0)}
+  const a=new Array(n);for(let j=1;j<=n;j++)if(p[j])a[p[j]-1]=j-1;return a}
+/* Ko je bio lijevo ostaje lijevo, ko je bio iza ostaje iza: svako ide na najbliže slobodno mjesto nove formacije.
+   Za kružne oblike isproba i nekoliko zakretanja da put bude što kraći. */
+function placeKeep(pos,ids,type,sp,cx,cy){
+  const cur=ids.map(id=>pos[id]||[cx,cy]),base=shape(type,ids.length,sp),PI=Math.PI;
+  const rots=type==='kolo'?Array.from({length:6},(_,k)=>k*2*PI/Math.max(1,ids.length)/6):['spirala','parovi'].includes(type)?Array.from({length:12},(_,k)=>k*PI/6):[0];
+  let bestA=null,bestP=null,bc=Infinity;
+  for(const r of rots){const c=Math.cos(r),s=Math.sin(r),pts=base.map(q=>clampP([cx+q[0]*c-q[1]*s,cy+q[0]*s+q[1]*c]));
+    const C=cur.map(a=>pts.map(b=>(a[0]-b[0])**2+(a[1]-b[1])**2)),A=hungarian(C);let t=0;A.forEach((j,i)=>t+=C[i][j]);if(t<bc-1e-9){bc=t;bestA=A;bestP=pts}}
+  ids.forEach((id,i)=>pos[id]=bestP[bestA[i]])}
+/* Poravnanja koja ne mijenjaju redoslijed plesača. */
+function alignOp(kind,AP,ids){ids=ids.filter(id=>AP[id]);if(ids.length<2)return false;const c=centroid(AP,ids),gap=Math.max(.35,fopt.sp*.6),n=ids.length;
+  if(kind==='mreza'){ids.forEach(id=>AP[id]=clampP(AP[id].map(v=>Math.round(v*4)/4)));return true}
+  if(kind==='red'||kind==='kolona'){const ax=kind==='red'?0:1,L=ids.map(id=>({id,v:AP[id][ax]})).sort((a,b)=>a.v-b.v);
+    for(let i=1;i<n;i++)L[i].v=Math.max(L[i].v,L[i-1].v+gap);const sh=c[ax]-L.reduce((a,x)=>a+x.v,0)/n;
+    L.forEach(x=>{const q=[0,0];q[ax]=x.v+sh;q[1-ax]=c[ax?0:1];AP[x.id]=clampP(q)});return true}
+  if(kind==='ravno'){let xx=0,yy=0,xy=0;ids.forEach(id=>{const dx=AP[id][0]-c[0],dy=AP[id][1]-c[1];xx+=dx*dx;yy+=dy*dy;xy+=dx*dy});
+    const th=.5*Math.atan2(2*xy,xx-yy),d=[Math.cos(th),Math.sin(th)],L=ids.map(id=>({id,t:(AP[id][0]-c[0])*d[0]+(AP[id][1]-c[1])*d[1]})).sort((a,b)=>a.t-b.t);
+    let t0=L[0].t,t1=L[n-1].t;const need=gap*(n-1);if(t1-t0<need){const m=(t0+t1)/2;t0=m-need/2;t1=m+need/2}
+    L.forEach((x,i)=>{const t=t0+(t1-t0)*i/(n-1);AP[x.id]=clampP([c[0]+d[0]*t,c[1]+d[1]*t])});return true}
+  if(kind==='krug'){const L=ids.map(id=>({id,a:Math.atan2(AP[id][1]-c[1],AP[id][0]-c[0]),r:Math.hypot(AP[id][0]-c[0],AP[id][1]-c[1])})).sort((a,b)=>a.a-b.a);
+    const R=Math.max(L.reduce((a,x)=>a+x.r,0)/n,gap*n/(2*Math.PI),.5),st=2*Math.PI/n;let sx=0,sy=0;L.forEach((x,i)=>{sx+=Math.cos(x.a-i*st);sy+=Math.sin(x.a-i*st)});const off=Math.atan2(sy,sx);
+    L.forEach((x,i)=>{const a=off+i*st;AP[x.id]=clampP([c[0]+R*Math.cos(a),c[1]+R*Math.sin(a)])});return true}
+  return false}
 function arrange(pos,ids,type,o){
   let chunks=[ids];
   if(o.perG){const dm=dmap();chunks=P.groups.map(g=>ids.filter(id=>dm[id]&&dm[id].g===g.id)).filter(c=>c.length)}
   const k=chunks.length,c0=o.c||centroid(pos,ids);
-  chunks.forEach((ch,j)=>{const cx=k>1?P.w*(j+1)/(k+1):c0[0],cy=c0[1],list=orderIds(ch,o.ord),pts=shape(type,list.length,o.sp);
+  chunks.forEach((ch,j)=>{const cx=k>1?P.w*(j+1)/(k+1):c0[0],cy=c0[1];if(o.ord==='poz'){placeKeep(pos,ch,type,o.sp,cx,cy);return}const list=orderIds(ch,o.ord),pts=shape(type,list.length,o.sp);
     list.forEach((id,i)=>pos[id]=clampP([cx+pts[i][0],cy+pts[i][1]]))});
 }
 function targets(f){
@@ -613,9 +646,13 @@ const P_FORM=()=>{const c=sel.size;return `
   <label class="chk"><input type="checkbox" id="multi" ${multi?'checked':''}> Višestruki odabir dodirom</label>
   <h4>Nacrt formacije</h4>
   <div class="forms">${FORMS.map(([k,l])=>`<button data-a="form" data-f="${k}">${miniForm(k)}${l}</button>`).join('')}</div>
-  <div class="r2"><label>Redoslijed<select id="ord">${opt([['alt','Dječak–djevojčica'],['mz','Prvo dječaci'],['zm','Prvo djevojčice'],['kako','Po spisku']],fopt.ord)}</select></label>
+  <div class="r2"><label>Redoslijed<select id="ord">${opt([['poz','Zadrži raspored (najkraći put)'],['alt','Dječak–djevojčica'],['mz','Prvo dječaci'],['zm','Prvo djevojčice'],['kako','Po spisku']],fopt.ord)}</select></label>
   <label>Razmak ${fopt.sp.toFixed(2)} m<input id="sp" type="range" min="0.4" max="1.6" step="0.05" value="${fopt.sp}"></label></div>
   <label class="chk"><input type="checkbox" id="perG" ${fopt.perG?'checked':''}> Svaka grupa u svojoj formaciji, jedna pored druge</label>
+  <small>„Zadrži raspored“: svako ide na najbliže mjesto nove formacije — ko je bio lijevo ostaje lijevo, ko je bio iza ostaje iza, a grupa ostaje gdje je.</small>
+  <h4>Poravnaj (redoslijed ostaje isti)</h4>
+  <div class="btns"><button data-a="al" data-v="red">U red ↔</button><button data-a="al" data-v="kolona">U kolonu ↕</button><button data-a="al" data-v="ravno">Ravnomjerno po liniji</button><button data-a="al" data-v="krug">Na krug</button><button data-a="al" data-v="mreza">Na mrežu</button></div>
+  <small>Samo ispravlja postojeći raspored: niko ne mijenja mjesto s drugim.</small>
   <h4>Pomjeri odabrane</h4>
   <div class="btns"><button data-a="rot" data-v="-15">⟲ 15°</button><button data-a="rot" data-v="15">⟳ 15°</button><button data-a="mir" data-v="x">Ogledalo ↔</button><button data-a="mir" data-v="y">Ogledalo ↕</button><button data-a="scl" data-v="0.85">Skupi</button><button data-a="scl" data-v="1.15">Raširi</button><button data-a="ctr">Na sredinu</button><button data-a="prevEnd">Kao kraj prethodne figure</button></div>
   <label class="chk"><input type="checkbox" id="snap" ${snap?'checked':''}> Poravnaj na mrežu od 0,25 m</label>
@@ -846,6 +883,7 @@ pb.addEventListener('click',e=>{
     case 'selZ':sel=new Set(P.dancers.filter(d=>d.sex!=='M').map(d=>d.id));break;
     case 'selG':sel=new Set(P.dancers.filter(d=>d.g===b.dataset.g).map(d=>d.id));break;
     case 'form':edit(()=>arrange(AP,ids,b.dataset.f,{...fopt}));break;
+    case 'al':edit(()=>alignOp(b.dataset.v,AP,ids));break;
     case 'rot':{const r=+b.dataset.v*Math.PI/180,c=Math.cos(r),s=Math.sin(r);xf((x,y,o)=>[o[0]+x*c-y*s,o[1]+x*s+y*c]);break}
     case 'mir':xf((x,y,o)=>b.dataset.v==='x'?[o[0]-x,o[1]+y]:[o[0]+x,o[1]-y]);break;
     case 'scl':xf((x,y,o)=>[o[0]+x*b.dataset.v,o[1]+y*b.dataset.v]);break;
@@ -987,7 +1025,7 @@ function best(list,q,nameF,min){q=' '+q+' ';let b=null,bs=0;
     if(s>bs){bs=s;b=it}}
   return bs>=(min??20)?b:null}
 const SEXM=/dje?ca[kc]|deca[kc]|momc|momak|musk/,SEXZ=/dje?vojc|devojc|dje?vojk|devojk|cure|curic|zensk/,ALL_RX=/(^| )(svi|sve|svima|cijel|cel)/;
-const FORMA_AL=[...FORMS,['kolo','krug'],['kolo','kolu'],['linija','red'],['linija','vrsta'],['dvije-linije','2 reda'],['spirala','spirala'],['spirala','puz'],['v','klin'],['sah','sah'],['parovi','parovi'],['polukrug','polukrugu'],['dijagonala','dijagonali']];
+const FORMA_AL=[...FORMS,['kolo','krug'],['kolo','kolu'],['linija','red'],['linija','vrsta'],['dvije-linije','2 reda'],['spirala','spirala'],['spirala','puz'],['v','klin'],['sah','sah'],['trokut','trougao'],['kvadrat','kocka'],['dva-kola','2 kruga'],['parovi','parovi'],['polukrug','polukrugu'],['dijagonala','dijagonali']];
 const MOVE_RX=[['kolo-dl',/desno pa (lijevo|levo)|desno i (lijevo|levo)/],['nap-naz',/naprij?ed.?nazad|napred.?nazad/],['njihanje',/njih|njis|ljulj/],['sirenje',/sirenj|skuplj/],
   ['kolo-d',/kolo (u )?desno|desno kolo|kolom desno/],['kolo-l',/kolo (u )?(lijevo|levo)|(lijevo|levo) kolo|kolom (lijevo|levo)/],['naprijed',/naprijed|napred/],['nazad',/(^| )(nazad|unazad)/],
   ['desno',/(^| )desno/],['lijevo',/(^| )(lijevo|levo)/],['stoji',/na mj?esti|stoj|miruj/]];
@@ -1020,7 +1058,9 @@ const HELP=`Pišem šta mogu (više komandi odjednom odvoji sa „i“, zarezom 
 • Pusti: pusti · stani · na početak · brzina 75 · metronom uključi
 • Muzika: tempo 120 · brže · sporije 5 · mjera 7/8 · mjera 7/8 2+2+3
 • Figure: figura 3 · sljedeća figura · nova figura Ulaz · dupliraj figuru · obriši figuru 2 · 16 taktova · prelaz 2 · dužina koraka 0.4 · naziv figure Kolo · bilješka tekst · ukloni kraj figure
-• Formacija: formacija kolo · polukrug za dječake · dvije linije prvo djevojčice · svaka grupa u kolo · razmak 0.9 · rotiraj 30 · ogledalo · skupi · raširi · na sredinu
+• Formacija: formacija kolo · polukrug za dječake · trokut · kvadrat · dva kola · svaka grupa u kolo · redoslijed zadrži raspored · razmak 0.9 · rotiraj 30 · ogledalo · skupi · raširi · na sredinu
+• Poravnaj (bez miješanja): poravnaj u red · u kolonu · ravnomjerno · na krug · na mrežu
+• Moj raspored: dizajn · odaberi dječake · odaberi M1 M2 · pomjeri naprijed 1 · sačuvaj formaciju Zvijezda · formacija Zvijezda · moje formacije · obriši formaciju Zvijezda · poništi odabir
 • Kretanje: kolo desno · kolo lijevo za djevojčice · kolo desno pa lijevo · njihanje · na mjestu · okrenuti ka centru · koraka u stranu 4
 • Koraci: dodaj korak trokorak desno 2 puta · dodaj kombinaciju poskočica · koraci: D L D L · očisti korake
 • Plesači: dodaj 3 dječaka i 2 djevojčice · ukloni 1 dječaka · ukloni M3 · M1 se zove Marko · prikaži imena
@@ -1030,8 +1070,12 @@ let lastKomp=null;
 const RULES=[
  [/^(pomoc|help|\?|komande|sta (mozes|znas))/,()=>HELP],
  [/^vrati (na )?verzij\w* (\d+)/,(n,raw,m)=>{if(!histList)return 'Prvo napiši „ranije verzije“.';const x=restoreHist(+m[2]-1);return x?'Vraćena verzija od '+new Date(x.t).toLocaleString()+'. „poništi“ je vraća nazad.':'Nema verzije '+m[2]+'.'}],
+ [/^(ponisti|ocisti|ukloni) (odabir|selekcij|oznak)/,()=>{sel.clear();renderStage();if(tab==='form')renderPanel();return 'Odabir poništen — komande važe za sve.'}],
+ [/^(odaberi|oznaci|selektuj|izaberi)\b/,n=>{if(/figur|kompozicij|koreografij/.test(n))return null;const labs=n.match(/\b[mz]\d+\b/g);let ids,l;
+   if(labs){ids=P.dancers.filter(d=>labs.includes(norm(d.lab))).map(d=>d.id);l=ids.length+' plesača'}else if(/nikog|nista/.test(n)){ids=[];l='niko'}else{sel.clear();const w=who(n);ids=w.ids;l=w.l}
+   sel=new Set(ids);ensureEdit();renderStage();if(tab==='form')renderPanel();return 'Odabrano: '+l+' ('+sel.size+'). Sljedeće komande (pomjeri, poravnaj, formacija…) važe za njih.'}],
  [/^(ponisti|undo|vrati( to| nazad)?$)/,()=>undoS.length?(undo(),'Poništeno.'):'Nema ništa za poništiti.'],
- [/^(ponovi|redo)/,()=>redoS.length?(redo(),'Ponovljeno.'):'Nema ništa za ponoviti.'],
+ [/^(ponovi|redo)\b/,()=>redoS.length?(redo(),'Ponovljeno.'):'Nema ništa za ponoviti.'],
  [/ranij\w* verzij|historij|istorij|^verzije/,()=>{tab='nacrt';renderPanel();loadHist().then(h=>{renderPanel();say(h.length?'Ranije verzije (najnovija prva):\n'+h.slice(0,10).map(histLine).join('\n')+'\nNapiši npr. „vrati verziju 2“.':'Još nema sačuvanih verzija.')});return 'Tražim ranije verzije…'}],
  [/^(pusti|play|kreni|sviraj|simulacij)/,()=>{if(!playing)play();return 'Puštam.'}],
  [/^(stani|stop|pauz|zaustavi)/,()=>{if(playing)pause();return 'Zaustavljeno.'}],
@@ -1091,11 +1135,33 @@ const RULES=[
  [/^(kartic\w*|tab|prikazi kartic\w*)\s*(figur|formacij|korac|plesac|muzik|nacrt)/,(n,raw,m)=>{tab={figur:'fig',formacij:'form',korac:'kor',plesac:'ples',muzik:'muz',nacrt:'nacrt'}[m[2]];renderPanel();return 'Otvorena kartica.'}],
  [/okrenu|okreni se|licem|ledjima|gledaju/,n=>{const v=/ledjima/.test(n)?'nazad':/od (centr|sredin)|(^| )van|napolj/.test(n)?'van':/centr|sredin/.test(n)?'centar':/kretanj|smj?er/.test(n)?'kretanje':/publik|naprij?ed|napred/.test(n)?'publika':/auto/.test(n)?'auto':null;
    if(!v)return null;const r=setMoveProp(n,'face',v);return r?r+' – okrenuti: '+FC[v].toLowerCase()+'.':'Nema grupe samo s tim plesačima.'}],
- [/formacij|rasporedi|postavi|stanite|stanu|^u (krug|kolo|red|liniju|polukrug|kolonu|parove)/,n=>{
-   const ft=best(FORMA_AL,n.replace(/formacij\w*/,''),x=>x[1]);if(!ft)return 'Koju formaciju? Postoje: '+FORMS.map(x=>x[1]).join(', ')+'.';
-   const o={...fopt};if(/prvo (dje?ca|deca|momc)/.test(n))o.ord='mz';else if(/prvo (dje?voj|devoj|cur)/.test(n))o.ord='zm';else if(/naizmjen|naizmen|par po par/.test(n))o.ord='alt';else if(/po spisku/.test(n))o.ord='kako';
+ [/^(dizajn|pomozi|pomoc za|kako (da )?(napravim|dizajniram|sacuvam))|(napravi|dizajniraj|nacrtaj) (svoj|moj|novi|novu|vlastit)\w* (raspored|formacij)/,()=>`Pravimo tvoj raspored, korak po korak:
+1. Polazni oblik: npr. „formacija trokut“ ili kreni od trenutnog rasporeda.
+2. Odaberi koga mijenjaš: „odaberi dječake“, „odaberi grupu 1“, „odaberi M1 M2 Ž3“ — ili prevuci prstom po praznom dijelu pozornice.
+3. Pomjeri: povuci prstom, ili „pomjeri naprijed 1“, „pomjeri lijevo 0.5“, „rotiraj 15“, „skupi“, „raširi“, „ogledalo“.
+4. Poravnaj bez miješanja redoslijeda: „poravnaj u red“, „poravnaj u kolonu“, „poravnaj ravnomjerno“, „poravnaj na krug“, „poravnaj na mrežu“.
+5. „poništi odabir“, pa „sačuvaj formaciju Zvijezda“.
+Poslije: „formacija Zvijezda“ u bilo kojoj figuri i za bilo koji broj plesača. „moje formacije“ daje listu, „obriši formaciju Zvijezda“ je briše.`],
+ [/^(sacuvaj|zapamti|snimi) (ovu |ovaj |moju |moj |kao )?(formacij|raspored)/,(n,raw)=>{const nm=stripCmd(raw,/^\s*\S+\s+(ovu\s+|ovaj\s+|moju\s+|moj\s+|kao\s+)?\S+/i)||'Moja formacija '+(LIB.forms.length+1);
+   const AP=actPos(),ids=(sel.size?[...sel]:P.dancers.map(d=>d.id)),ord=P.dancers.map(d=>d.id).filter(id=>ids.includes(id)&&AP[id]);if(ord.length<2)return 'Treba barem 2 plesača.';
+   const c=centroid(AP,ord),pts=ord.map(id=>[+(AP[id][0]-c[0]).toFixed(3),+(AP[id][1]-c[1]).toFixed(3)]),old=LIB.forms.find(F=>norm(F.n)===norm(nm));
+   if(old)old.pts=pts;else LIB.forms.push({id:uid(),n:nm,pts});saveLib();if(tab==='form')renderPanel();
+   return (old?'Zamijenjena':'Sačuvana')+' formacija „'+nm+'“ ('+pts.length+' plesača). Primijeni je sa „formacija '+nm+'“. Ide i u fajl koreografije.'}],
+ [/^(obrisi|ukloni|izbrisi) (moju )?(formacij|raspored)/,n=>{const F=best(LIB.forms,n.replace(/^\S+ (moju )?\S+/,''),x=>x.n,10);if(!F)return LIB.forms.length?'Ne nalazim. Tvoje formacije: '+LIB.forms.map(x=>x.n).join(', ')+'.':'Još nemaš sačuvanih formacija.';LIB.forms=LIB.forms.filter(x=>x!==F);saveLib();if(tab==='form')renderPanel();return 'Obrisana formacija „'+F.n+'“.'}],
+ [/^(moje |sve |lista )?(formacije|rasporedi)$|^moji rasporedi/,()=>'Gotove: '+FORMS.map(x=>x[1]).join(', ')+'.\nTvoje: '+(LIB.forms.length?LIB.forms.map(x=>x.n).join(', '):'još nema — napiši „dizajn“ za pomoć.')],
+ [/^redosl?ij?ed/,n=>{const v=/zadrz|isti|kako stoje|najbliz|raspored/.test(n)?'poz':/naizmj|naizmen/.test(n)?'alt':/prvo (dje?ca|deca|momc)/.test(n)?'mz':/prvo (dje?voj|devoj|cur)/.test(n)?'zm':/spis/.test(n)?'kako':null;if(!v)return 'Redoslijed: zadrži raspored, naizmjenično, prvo dječaci, prvo djevojčice ili po spisku.';fopt.ord=v;if(tab==='form')renderPanel();return 'Redoslijed za formacije: '+{poz:'zadrži raspored',alt:'dječak–djevojčica',mz:'prvo dječaci',zm:'prvo djevojčice',kako:'po spisku'}[v]+'.'}],
+ [/^(poravnaj|izravnaj|ispravi|ravnomjern|ravnomern)/,n=>{const k=/mrez/.test(n)?'mreza':/kolon|uspravn|vertikal/.test(n)?'kolona':/krug|kolo|kruzn/.test(n)?'krug':/(^| )red|vodoravn|horizont/.test(n)?'red':'ravno';
+   ensureEdit();const AP=actPos(),w=who(n);let ok=false;ed(()=>{ok=alignOp(k,AP,w.ids)});if(!ok)return 'Treba barem 2 plesača.';
+   return 'Poravnato '+{red:'u red',kolona:'u kolonu',ravno:'ravnomjerno po liniji',krug:'na krug',mreza:'na mrežu 0,25 m'}[k]+' – '+w.l+'. Redoslijed je ostao isti.'}],
+ [/^(pomjeri|pomakni|pomeri|premjesti|pomaknite)\b/,n=>{if(/figur/.test(n))return null;const v=numIn(n)??.5,side=P.persp==='plesac'?-1:1;
+   const d=/naprij?ed|napred|public/.test(n)?[0,v]:/nazad|unazad|pozadi/.test(n)?[0,-v]:/desno/.test(n)?[side*v,0]:/lijevo|levo/.test(n)?[-side*v,0]:null;if(!d)return 'Kuda? naprijed, nazad, desno ili lijevo (npr. „pomjeri dječake naprijed 1“).';
+   return 'Pomjereno '+v+' m – '+xform(n,(x,y,o)=>[o[0]+x+d[0],o[1]+y+d[1]])+'.'}],
+ [/formacij|rasporedi|postavi|stanite|stanu|^u (krug|kolo|red|liniju|polukrug|kolonu|parove|trokut|kvadrat)/,n=>{
+   const all=[...LIB.forms.map(F=>['my:'+F.id,F.n]),...FORMA_AL],ft=best(all,n.replace(/formacij\w*/,''),x=>x[1]);if(!ft)return 'Koju formaciju? Gotove: '+FORMS.map(x=>x[1]).join(', ')+(LIB.forms.length?'. Tvoje: '+LIB.forms.map(x=>x.n).join(', '):'')+'.';
+   const fname2=ft[0].startsWith('my:')?(LIB.forms.find(F=>'my:'+F.id===ft[0])||{}).n:FORMS.find(x=>x[0]===ft[0])[1];
+   const o={...fopt};if(/zadrz|kako stoje|najbliz/.test(n))o.ord='poz';else if(/prvo (dje?ca|deca|momc)/.test(n))o.ord='mz';else if(/prvo (dje?voj|devoj|cur)/.test(n))o.ord='zm';else if(/naizmjen|naizmen|par po par/.test(n))o.ord='alt';else if(/po spisku/.test(n))o.ord='kako';
    const pg=/svak\w* grup|po grupama/.test(n);if(pg)o.perG=true;ensureEdit();const AP=actPos(),w=pg?{ids:P.dancers.map(d=>d.id),l:'svaka grupa'}:who(n);
-   ed(()=>arrange(AP,w.ids,ft[0],o));return 'Formacija „'+FORMS.find(x=>x[0]===ft[0])[1]+'“ – '+w.l+' (figura '+(selFig+1)+(editPhase==='end'?', kraj':'')+').'}],
+   ed(()=>arrange(AP,w.ids,ft[0],o));return 'Formacija „'+fname2+'“ – '+w.l+' (figura '+(selFig+1)+(editPhase==='end'?', kraj':'')+')'+(o.ord==='poz'?', svako na najbliže mjesto.':'.')}],
  [/rotir|zarotir|okreni formacij/,n=>{let d=numIn(n)||15;if(/lijevo|levo|suprotn|kontra/.test(n))d=-d;const r=d*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return 'Rotirano '+d+'° – '+xform(n,(x,y,o)=>[o[0]+x*c-y*s,o[1]+x*s+y*c])+'.'}],
  [/ogledal|preslikaj|zrcal/,n=>{const v=/gore|dolj|dole|naprij?ed|napred|nazad|vertikal/.test(n);return 'Preslikano '+(v?'↕':'↔')+' – '+xform(n,(x,y,o)=>v?[o[0]+x,o[1]-y]:[o[0]-x,o[1]+y])+'.'}],
  [/^(skupi|suzi|zbij|priblizi)/,n=>'Skupljeno – '+xform(n,(x,y,o)=>[o[0]+x*.85,o[1]+y*.85])+'.'],
@@ -1118,21 +1184,24 @@ const RULES=[
  [/^(stanje|info|status|sta imam|pregled)/,()=>`${P.name}\n${planInfo()}\n${fig1()} · ${MV[(cf().moves.all||{}).t]&&cf().mode==='all'?MV[cf().moves.all.t]:'kretanje po grupama'}`],
 ];
 /* Ako ništa ne odgovara: sama formacija („polukrug“) ili samo kretanje („njihanje“). */
-function fallback(n){const ft=best(FORMA_AL,n,x=>x[1],100);return ft&&n.split(' ').length<=4?runOne('formacija '+n):null}
+function fallback(n){const ft=best([...LIB.forms.map(F=>['my:'+F.id,F.n]),...FORMA_AL],n,x=>x[1],100);return ft&&n.split(' ').length<=4?runOne('formacija '+n):null}
 function runOne(raw){const n=norm(raw);if(!n)return null;
   if(/^\s*koraci\s*[:=]/i.test(raw)){const t=stripCmd(raw,/^\s*koraci\s*[:=]/i);ed(()=>{cf().steps=t;cf().seq=[]});return 'Koraci figure '+(selFig+1)+': '+t}
   for(const[re,fn]of RULES){const m=n.match(re);if(!m)continue;const r=fn(n,raw,m);if(r!=null)return r}
   return fallback(n)}
 /* Jedna poruka može imati više komandi: „dodaj 3 dječaka i 2 djevojčice, formacija kolo“. */
 function runCmd(text){const nt=norm(text);
-  if(/^(naziv|ime|nazovi|preimenuj|biljesk|napomen|nacrt|napravi nacrt|novi nacrt|generisi|[mz]\d+ |(dodaj )?kombinacij|(ucitaj |otvori )?(gotov\w* )?kompozicij|otvori )/.test(nt)||/^\s*koraci\s*[:=]/i.test(text))return runOne(text)||nerazumio(text);
-  const parts=text.split(/\s*(?:;|\n|,\s+|\s+zatim\s+|\s+onda\s+|\s+i\s+)\s*/i).filter(s=>s.trim()),out=[];let verb='';
+  if(/^(naziv|ime|nazovi|preimenuj|biljesk|napomen|nacrt|napravi nacrt|novi nacrt|generisi|[mz]\d+ |(sacuvaj|zapamti|snimi) (ovu |ovaj |moju |moj |kao )?(formacij|raspored)|(obrisi|ukloni) (moju )?formacij|(dodaj )?kombinacij|(ucitaj |otvori )?(gotov\w* )?kompozicij|otvori )/.test(nt)||/^\s*koraci\s*[:=]/i.test(text))return runOne(text)||nerazumio(text);
+  /* Nazivi koji sadrže „i“ (npr. moja formacija „Zvijezda i krug“) ne smiju se rascijepiti. */
+  const names=[...LIB.forms.map(F=>F.n),...allKomb().map(k=>k.n),...(KOMP||[]).map(k=>k.naziv),...Object.values(LST).map(x=>x.name)].filter(x=>x&&/\s+i\s+/i.test(x));
+  for(const nm of names){const i=text.toLowerCase().indexOf(nm.toLowerCase());if(i>=0)text=text.slice(0,i)+text.slice(i,i+nm.length).replace(/\s+i\s+/gi,' \u0001 ')+text.slice(i+nm.length)}
+  const parts=text.split(/\s*(?:;|\n|,\s+|\s+zatim\s+|\s+onda\s+|\s+i\s+)\s*/i).filter(s=>s.trim()).map(s=>s.replace(/ \u0001 /g,' i ')),out=[];let verb='';
   for(const p of parts){let r=null;try{r=runOne(p);if(r==null&&verb)r=runOne(verb+' '+p)}catch(e){r='Greška pri izvršavanju „'+p+'“.';console.error(e)}
     if(r==null)out.push(nerazumio(p));else{out.push(r);verb=norm(p).split(' ')[0]}}
   return out.join('\n')}
 const nerazumio=p=>'Nisam razumio „'+p.trim()+'“. Napiši „pomoć“ za listu komandi.';
 function say(t,u){const l=$('#chl'),d=document.createElement('div');d.className='msg '+(u?'u':'b');d.textContent=t;l.appendChild(d);l.scrollTop=l.scrollHeight}
-const CHIPS=['pomoć','pusti','stani','formacija kolo','kolo desno','tempo 120','dodaj 2 dječaka','nova figura','sljedeća figura','poništi','kompozicije','ranije verzije'];
+const CHIPS=['pomoć','dizajn','poravnaj u red','pusti','stani','formacija kolo','kolo desno','tempo 120','dodaj 2 dječaka','nova figura','sljedeća figura','poništi','kompozicije','ranije verzije'];
 function openChat(){const c=$('#chat');c.hidden=false;
   if(!$('#chl').children.length){say('Zdravo! Ovdje pišeš komande, a ja ih odmah izvršim u aplikaciji — radi i bez interneta.\nNpr. „formacija kolo i kolo desno“, „tempo 130“, „dodaj 2 djevojčice“, „nova figura Ulaz“.\nNapiši „pomoć“ za sve komande. Gore možeš izabrati gotovu kompoziciju.');
     $('#chs').innerHTML=CHIPS.map(t=>`<button type="button">${esc(t)}</button>`).join('')}

@@ -90,3 +90,32 @@ Nova gotova kompozicija za sve korisnike:
 2. Na GitHubu otvori folder "kompozicije" → Add file → Upload files
    i postavi taj fajl. Ime fajla postaje naziv u listi.
 3. Nakon minut-dva pojavi se svima u listi.
+
+
+FORMACIJE – REDOSLIJED OSTAJE ISTI
+----------------------------------
+Kad promijeniš formaciju (npr. iz linije u kolo), svako ide na
+najbliže mjesto nove formacije: ko je bio lijevo ostaje lijevo, ko je
+bio iza ostaje iza, a grupa ostaje gdje je. (Kartica Formacija →
+Redoslijed: "Zadrži raspored". Stari načini su i dalje tu.)
+
+Poravnaj (niko ne mijenja mjesto s drugim):
+  U red · U kolonu · Ravnomjerno po liniji · Na krug · Na mrežu
+
+Gotovi rasporedi: kolo, polukrug, linija, dvije linije, kolona,
+dvije kolone, parovi, klin, dijagonala, šah, puž, trokut, kvadrat,
+dva kola.
+
+
+SVOJ RASPORED
+-------------
+U chatu napiši "dizajn" pa prati korake. Ukratko:
+  formacija trokut              (polazni oblik)
+  odaberi dječake               (ili prevuci prstom po pozornici)
+  pomjeri naprijed 1            (ili povuci prstom)
+  poravnaj u red
+  poništi odabir
+  sačuvaj formaciju Zvijezda
+Poslije: "formacija Zvijezda" u bilo kojoj figuri i za bilo koji broj
+plesača. Tvoje formacije ulaze u fajl koreografije, pa ako taj fajl
+staviš u folder "kompozicije", dobiju ih svi.
