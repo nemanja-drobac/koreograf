@@ -1,0 +1,7 @@
+{
+  "naziv": "Najmlađi – prvo kolo",
+  "opis": "4 dječaka i 4 djevojčice (4–5 god.), 2/4, oko 1,5 min. Hod, pljesak i poskoci.",
+  "recept": {"rows": [{"age": "najmladji", "boys": 4, "girls": 4, "gr": "1"}], "meter": "2/4", "bpm": 104, "dur": 1.5, "w": 10, "h": 7},
+  "koraci": ["k9", "k10"],
+  "kraj": "k11"
+}

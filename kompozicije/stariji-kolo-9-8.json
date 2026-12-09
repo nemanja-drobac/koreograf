@@ -1,0 +1,7 @@
+{
+  "naziv": "Stariji – kolo u 9/8",
+  "opis": "6 momaka i 6 djevojaka (15–18 god.), 9/8 (2+2+2+3), oko 3 min, s pužem.",
+  "recept": {"rows": [{"age": "stariji", "boys": 6, "girls": 6, "gr": "mz"}], "meter": "9/8 (2+2+2+3)", "bpm": 360, "dur": 3, "w": 12, "h": 8},
+  "koraci": ["k4", "k5", "k6", "k7"],
+  "kraj": "k11"
+}

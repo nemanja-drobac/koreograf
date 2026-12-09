@@ -1,0 +1,7 @@
+{
+  "naziv": "Srednji – kolo u 7/8",
+  "opis": "6 dječaka i 6 djevojčica (10–14 god.), 7/8 (3+2+2), oko 2,5 min.",
+  "recept": {"rows": [{"age": "srednji", "boys": 6, "girls": 6, "gr": "mz"}], "meter": "7/8 (3+2+2)", "bpm": 280, "dur": 2.5, "w": 12, "h": 8},
+  "koraci": ["k2", "k4", "k5", "k8"],
+  "kraj": "k11"
+}

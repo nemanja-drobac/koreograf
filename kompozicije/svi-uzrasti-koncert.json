@@ -1,0 +1,13 @@
+{
+  "naziv": "Svi uzrasti – završni koncert",
+  "opis": "Pet uzrasnih grupa (od 4–5 god. do odraslih), 2/4, oko 5 min. Zajednički ulaz, nastup svake grupe, zajedničko kolo.",
+  "recept": {"rows": [
+    {"age": "najmladji", "boys": 4, "girls": 4, "gr": "1"},
+    {"age": "mladji", "boys": 5, "girls": 5, "gr": "1"},
+    {"age": "srednji", "boys": 6, "girls": 6, "gr": "mz"},
+    {"age": "stariji", "boys": 6, "girls": 6, "gr": "mz"},
+    {"age": "odrasli", "boys": 6, "girls": 6, "gr": "mz"}
+  ], "meter": "2/4", "bpm": 120, "dur": 5, "w": 14, "h": 9},
+  "koraci": ["k1", "k2", "k3", "k6"],
+  "kraj": "k11"
+}

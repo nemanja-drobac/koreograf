@@ -1,0 +1,7 @@
+[
+  {"fajl": "najmladji-prvo-kolo.json", "naziv": "Najmlađi – prvo kolo", "opis": "4–5 god., 8 plesača"},
+  {"fajl": "mladji-djecje-kolo.json", "naziv": "Mlađi – dječje kolo", "opis": "6–9 god., 10 plesača"},
+  {"fajl": "srednji-kolo-7-8.json", "naziv": "Srednji – kolo u 7/8", "opis": "10–14 god., 12 plesača"},
+  {"fajl": "stariji-kolo-9-8.json", "naziv": "Stariji – kolo u 9/8", "opis": "15–18 god., 12 plesača"},
+  {"fajl": "svi-uzrasti-koncert.json", "naziv": "Svi uzrasti – završni koncert", "opis": "5 grupa, 54 plesača"}
+]

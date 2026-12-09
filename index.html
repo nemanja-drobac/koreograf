@@ -42,7 +42,7 @@ input,select,textarea{font:16px -apple-system,BlinkMacSystemFont,system-ui,"Sego
 </style>
 <header class="top">
   <input id="pname" aria-label="Naziv koreografije">
-  <button id="bPlan">Plan za probu</button><button id="bVid">Video</button><button id="undo" title="Poništi">↶</button><button id="redo" title="Ponovi">↷</button>
+  <button id="bChat">Chat</button><button id="bPlan">Plan za probu</button><button id="bVid">Video</button><button id="undo" title="Poništi">↶</button><button id="redo" title="Ponovi">↷</button>
   <div class="seg" id="vseg"><button data-v="edit">Uređivanje</button><button data-v="sim">Simulacija</button></div>
 </header>
 <div class="vez"></div>
@@ -155,6 +155,30 @@ input,select,textarea{font:16px -apple-system,BlinkMacSystemFont,system-ui,"Sego
 <div class="plan" id="plan" hidden></div>
 <div class="plan" id="vid" hidden></div>
 <div class="recbar" id="recbar" hidden><span class="rdot"></span>Snimam <b id="recT">0:00</b><button id="rStop">Zaustavi</button></div>
+<style>
+.toast{position:fixed;z-index:70;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 70px);background:#17161a;color:#fff;border-radius:12px;padding:10px 16px;max-width:min(92vw,480px);font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.toast[hidden]{display:none}
+.chat{position:fixed;z-index:56;right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:min(420px,calc(100vw - 24px));height:min(560px,62dvh);background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden}
+.chat[hidden]{display:none}
+.chh{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 4px 14px;background:var(--acc);color:#fff}
+.chh button{background:transparent;color:#fff;border:0;font-size:24px;line-height:1;padding:0 10px}
+.chk2{display:flex;gap:6px;padding:8px;border-bottom:1px solid var(--line)}.chk2 select{flex:1}
+.chl{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--panel);-webkit-overflow-scrolling:touch}
+.msg{max-width:90%;padding:7px 11px;border-radius:14px;font-size:15px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.u{align-self:flex-end;background:var(--acc);color:#fff}.msg.b{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.chs{display:flex;gap:6px;overflow-x:auto;padding:6px 8px 0}.chs button{min-height:34px;border-radius:999px;font-size:13px;white-space:nowrap;flex:none;padding:0 12px}
+.chi{display:flex;gap:6px;padding:8px}
+.chat.min{height:auto}.chat.min .chk2,.chat.min .chl,.chat.min .chs{display:none}
+@media(max-width:600px){.chat{height:min(400px,44dvh)}}
+</style>
+<div class="toast" id="toast" role="status" hidden></div>
+<section class="chat" id="chat" hidden aria-label="Chat s komandama">
+  <div class="chh"><b>Chat · komande</b><span><button id="chMin" aria-label="Smanji chat">−</button><button id="chX" aria-label="Zatvori chat">×</button></span></div>
+  <div class="chk2"><select id="kSel" aria-label="Gotove kompozicije"><option value="">Gotove kompozicije…</option></select><button id="kOpen">Otvori</button></div>
+  <div class="chl" id="chl" aria-live="polite"></div>
+  <div class="chs" id="chs"></div>
+  <form class="chi" id="chf"><input id="chin" placeholder="npr. tempo 130 i formacija kolo" autocomplete="off" autocapitalize="off" enterkeyhint="send" aria-label="Komanda"><button class="pri">Pošalji</button></form>
+</section>
 <audio id="au" preload="auto" playsinline></audio>
 
 <script>
@@ -402,12 +426,30 @@ function addRow(r){
 }
 
 /* ---------- pohrana / undo ---------- */
-let svT=0;
-function lista(){try{return JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){return{}}}
-function saveNow(){clearTimeout(svT);try{localStorage.setItem(KEY,JSON.stringify(P));const L=lista();L[P.pid]={name:P.name,upd:Date.now(),data:P};localStorage.setItem(PKEY,JSON.stringify(L))}catch(e){}}
+/* Svaka izmjena ide na dva mjesta: localStorage (brzo, sinhrono, radi i pri naglom zatvaranju)
+   i IndexedDB (rezerva, veći prostor). Pri pokretanju se uzima novija od dvije kopije. */
+let svT=0,warnT=0,histT=0,histList=null;
+let LST=(()=>{try{return JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){return{}}})();
+function lista(){return LST}
+function saveWarn(t){if(Date.now()-warnT>60000){warnT=Date.now();toast(t,7000)}}
+function persistList(){let ok=true;try{localStorage.setItem(PKEY,JSON.stringify(LST))}catch(e){ok=false}const w=idbPut('lista',LST);return{ok,w}}
+function saveNow(){clearTimeout(svT);svT=0;if(!P)return;P.saved=Date.now();LST[P.pid]={name:P.name,upd:P.saved,data:P};
+  let ok=true;try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){ok=false}
+  const r=persistList();idbPut('cur',P);
+  if(!ok||!r.ok)r.w.then(x=>saveWarn(x==null?'Snimanje nije uspjelo! Odmah sačuvaj fajl koreografije (Nacrt → Sačuvaj fajl koreografije).':'Memorija preglednika je skoro puna — koreografija je sačuvana u rezervnoj bazi. Obriši stare koreografije ili sačuvaj fajl.'));
+  snapHist()}
 function save(){clearTimeout(svT);svT=setTimeout(saveNow,250)}
+/* Historija verzija: najviše jedna verzija svake 2 minute rada + pri zatvaranju, zadnjih 30 po koreografiji. */
+async function snapHist(force){if(!P)return;const now=Date.now();if(!force&&now-histT<120000)return;histT=now;
+  const pid=P.pid,s=JSON.stringify({...P,saved:0}),n=P.name,f=P.figs.length,d=P.dancers.length,k='hist:'+pid,h=(await idbGet(k))||[];
+  if(h.length&&h[h.length-1].s===s)return;h.push({t:now,n,f,d,s});while(h.length>30)h.shift();await idbPut(k,h)}
+async function loadHist(){const h=await idbGet('hist:'+P.pid);histList=(h||[]).slice().reverse();return histList}
+function restoreHist(i){const x=histList&&histList[i];if(!x)return null;snapHist(true);const q=JSON.parse(x.s);q.pid=P.pid;pushU();P=q;fix();saveNow();renderAll();return x}
+function flush(){try{const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!=='file')a.blur()}catch(e){}if(P){saveNow();snapHist(true)}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush()});
+addEventListener('pagehide',flush);addEventListener('beforeunload',()=>{if(P)saveNow()});
 function newProject(){const old=P;P=null;const q=generate({...DEF,rows:rowsOf(DEF)});q.pid=uid();q.name='Nova koreografija';if(old){q.offset=old.offset;q.song=old.song;q.bpm=old.bpm;q.meter=old.meter}P=old;return q}
-function openProject(d){if(playing)pause();P=d;if(!P.pid)P.pid=uid();undoS=[];redoS=[];selFig=0;sel.clear();editPhase='start';curBar=0;delAsk=null;genRows=null;fix();saveNow();renderAll()}
+function openProject(d){if(playing)pause();P=d;if(!P.pid)P.pid=uid();undoS=[];redoS=[];selFig=0;sel.clear();editPhase='start';curBar=0;delAsk=null;genRows=null;histList=null;histT=0;fix();saveNow();renderAll()}
 const fname=ext=>((P.name||'').replace(/[^\p{L}\p{N} _-]/gu,'').replace(/\s+/g,' ').trim().slice(0,60)||'koreografija')+'.'+ext;
 const MIME={json:'application/json',txt:'text/plain;charset=utf-8',mp4:'video/mp4',webm:'video/webm'};
 function saveFile(name,data,el,mode){const m=t=>{if(el)el.textContent=t};
@@ -418,9 +460,13 @@ function pushU(){undoS.push(JSON.stringify(P));if(undoS.length>60)undoS.shift();
 function undo(){if(!undoS.length)return;redoS.push(JSON.stringify(P));P=JSON.parse(undoS.pop());fix();renderAll();save()}
 function redo(){if(!redoS.length)return;undoS.push(JSON.stringify(P));P=JSON.parse(redoS.pop());fix();renderAll();save()}
 function fix(){selFig=Math.min(selFig,P.figs.length-1);const ids=new Set(P.dancers.map(d=>d.id));sel=new Set([...sel].filter(i=>ids.has(i)))}
-function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('folklor-koreo',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
-async function idbPut(k,v){try{const db=await idb();db.transaction('a','readwrite').objectStore('a').put(v,k)}catch(e){}}
-async function idbGet(k){try{const db=await idb();return await new Promise(r=>{const q=db.transaction('a').objectStore('a').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch(e){return null}}
+let _db=null;
+function idb(){if(!_db)_db=new Promise((res,rej)=>{try{const r=indexedDB.open('folklor-koreo',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>{r.result.onclose=()=>{_db=null};res(r.result)};r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return _db}
+/* iOS zna zatvoriti vezu dok je aplikacija u pozadini — tada se otvori nova i pokuša još jednom. */
+async function idbTx(mode,fn){for(let k=0;k<2;k++){try{const db=await idb();return await new Promise((res,rej)=>{const t=db.transaction('a',mode),q=fn(t.objectStore('a'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error)})}catch(e){_db=null}}return null}
+const idbPut=(k,v)=>idbTx('readwrite',s=>s.put(v,k));
+const idbGet=k=>idbTx('readonly',s=>s.get(k));
+const idbDel=k=>idbTx('readwrite',s=>s.delete(k));
 
 /* ---------- crtanje pozornice ---------- */
 let box=null;
@@ -632,7 +678,13 @@ const P_NACRT=()=>{const g=P.gen||DEF;if(!genRows)genRows=rowsOf(g);return `
   <h4>Moje koreografije</h4>
   ${Object.entries(lista()).sort((x,y)=>y[1].upd-x[1].upd).map(([id,x])=>`<div class="lib" data-p="${esc(id)}"><div><b>${esc(x.name)}${id===P.pid?' · otvorena':''}</b><small>${esc(new Date(x.upd).toLocaleDateString())} · ${(x.data.figs||[]).length} figura · ${(x.data.dancers||[]).length} plesača</small></div>${id===P.pid?'<span></span>':'<button data-a="prjOpen">Otvori</button>'}${delAsk===id?'<button class="pri" data-a="prjDelY">Obriši?</button>':'<button data-a="prjDel" title="Obriši">×</button>'}</div>`).join('')}
   <div class="btns"><button data-a="prjNew">+ Nova koreografija</button><button data-a="prjCopy">Sačuvaj kopiju</button></div>
-  <small>Svaka promjena se odmah sama sprema na ovom uređaju. Povremeno sačuvaj fajl koreografije kao rezervnu kopiju.</small>
+  <small>Svaka promjena se odmah sama sprema na ovom uređaju, na dva mjesta, i pri naglom zatvaranju aplikacije. Povremeno sačuvaj fajl koreografije kao rezervnu kopiju.</small>
+  <h4>Gotove kompozicije</h4>
+  ${KOMP?(KOMP.length?`<div class="row-in"><select id="kSel2" aria-label="Gotova kompozicija">${kompOpts()}</select><button class="pri" data-a="kompOpen">Otvori</button></div><small>Otvara se kao nova koreografija; trenutna ostaje sačuvana.</small>`:'<p>Nema dostupnih kompozicija (potreban je internet za prvo učitavanje).</p>'):'<p>Učitavam…</p>'}
+  <h4>Ranije verzije ove koreografije</h4>
+  ${histList?(histList.length?histList.map((x,i)=>`<div class="lib"><div><b>${esc(new Date(x.t).toLocaleString())}</b><small>${esc(x.n)} · ${x.f} figura · ${x.d} plesača</small></div><button data-a="histRes" data-i="${i}">Vrati</button><span></span></div>`).join(''):'<p>Još nema sačuvanih verzija.</p>'):''}
+  <div class="btns"><button data-a="histShow">${histList?'Osvježi listu':'Prikaži ranije verzije'}</button></div>
+  <small>Aplikacija sama čuva verziju svake 2 minute rada i pri zatvaranju (zadnjih 30). Vraćanje verzije se može poništiti dugmetom ↶.</small>
   <h4>Izvoz i slanje</h4>
   <div class="btns"><button class="pri" data-a="vid">Snimi video</button><button data-a="dlJson">Sačuvaj fajl koreografije</button><button data-a="dlTxt">Sačuvaj plan kao tekst</button></div><p class="note" id="dlMsg"></p>
   <small>Video možeš poslati djeci. Fajl koreografije (.json) otvaraš na drugom uređaju preko „uvezi .json fajl“ ispod.</small>
@@ -830,7 +882,10 @@ pb.addEventListener('click',e=>{
     case 'myDel':LIB.forms=LIB.forms.filter(x=>x.id!==b.dataset.id);saveLib();break;
     case 'prjOpen':{const x=lista()[b.closest('.lib').dataset.p];if(x)openProject(x.data);return}
     case 'prjDel':delAsk=b.closest('.lib').dataset.p;break;
-    case 'prjDelY':{const id=delAsk;delAsk=null;const L=lista();delete L[id];try{localStorage.setItem(PKEY,JSON.stringify(L))}catch(er){}if(id===P.pid){const r=Object.values(L).sort((x,y)=>y.upd-x.upd)[0];openProject(r?r.data:newProject());return}break}
+    case 'prjDelY':{const id=delAsk;delAsk=null;const L=lista();delete L[id];persistList();idbDel('hist:'+id);if(id===P.pid){const r=Object.values(L).sort((x,y)=>y.upd-x.upd)[0];openProject(r?r.data:newProject());return}break}
+    case 'histShow':loadHist().then(()=>{if(tab==='nacrt')renderPanel()});return;
+    case 'histRes':{const x=restoreHist(+b.dataset.i);if(x)toast('Vraćena verzija od '+new Date(x.t).toLocaleString()+'. Poništi s ↶.');return}
+    case 'kompOpen':{const v=$('#kSel2').value;if(v)openKomp(v);return}
     case 'prjNew':saveNow();openProject(newProject());return;
     case 'prjCopy':{saveNow();const c=JSON.parse(JSON.stringify(P));c.pid=uid();c.name=(c.name||'')+' (kopija)';openProject(c);return}
     case 'dlJson':saveFile(fname('json'),JSON.stringify({...P,lib:LIB}),$('#dlMsg'));return;
@@ -872,7 +927,8 @@ svg.addEventListener('pointerup',endDrag);svg.addEventListener('pointercancel',e
 /* ---------- ostali događaji ---------- */
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;genAsk=false;renderPanel()}});
 $('#vseg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;if(view==='edit'){if(playing)pause();selFig=figAt(curBar).i;editPhase='start';renderTL();renderPanel()}renderStage();upT()});
-$('#pname').addEventListener('change',e=>{pushU();P.name=e.target.value;save()});
+$('#pname').addEventListener('focus',()=>pushU());
+$('#pname').addEventListener('input',e=>{P.name=e.target.value;save()});
 $('#bPlan').onclick=openPlan;$('#bVid').onclick=openVid;$('#phase').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setPhase(b.dataset.p)});$('#undo').onclick=undo;$('#redo').onclick=redo;
 $('#bPlay').onclick=()=>playing?pause():play();
 $('#bStart').onclick=()=>{seek(0);if(!playing)view='sim';renderStage();upT();$('#tl').scrollLeft=0};
@@ -885,15 +941,229 @@ document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target
   if(e.code==='Space'){e.preventDefault();playing?pause():play()}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}});
 
+/* ---------- obavještenja ---------- */
+function toast(t,ms){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,ms||3500)}
+
+/* ---------- gotove kompozicije (folder kompozicije/ u repozitoriju) ----------
+   Fajl je ili sačuvana koreografija (Nacrt → Sačuvaj fajl koreografije) ili recept za nacrt:
+   {"naziv":"…","opis":"…","recept":{"rows":[…],"meter":"2/4","bpm":120,"dur":2},"koraci":["k1","k2"],"kraj":"k11"} */
+let KOMP=null,kompP=null;
+const KCACHE='folklor-komp-cache';
+function loadKomp(){if(kompP)return kompP;kompP=(async()=>{
+  const list=[],seen=new Set(),add=x=>{if(x&&x.fajl&&!seen.has(x.fajl)){seen.add(x.fajl);list.push(x)}};
+  try{const r=await fetch('kompozicije/index.json',{cache:'no-cache'});if(r.ok)(await r.json()).forEach(add)}catch(e){}
+  try{const h=location.hostname;if(h.endsWith('.github.io')){const o=h.split('.')[0],rp=location.pathname.split('/').filter(Boolean)[0];
+    if(rp){const r=await fetch(`https://api.github.com/repos/${o}/${rp}/contents/kompozicije`);if(r.ok)(await r.json()).filter(x=>x.type==='file'&&/\.json$/i.test(x.name)&&x.name!=='index.json').forEach(x=>add({fajl:x.name,naziv:x.name.replace(/\.json$/i,'').replace(/[-_]+/g,' ')}))}}}catch(e){}
+  if(list.length){try{localStorage.setItem(KCACHE,JSON.stringify(list))}catch(e){}}
+  else{try{(JSON.parse(localStorage.getItem(KCACHE))||[]).forEach(add)}catch(e){}}
+  KOMP=list;fillKomp();if(tab==='nacrt')renderPanel();return list})();return kompP}
+const kompOpts=()=>'<option value="">Izaberi…</option>'+(KOMP||[]).map(k=>`<option value="${esc(k.fajl)}">${esc(k.naziv)}</option>`).join('');
+function fillKomp(){const s=$('#kSel');s.innerHTML='<option value="">'+(KOMP&&!KOMP.length?'Nema dostupnih kompozicija':'Gotove kompozicije…')+'</option>'+(KOMP||[]).map(k=>`<option value="${esc(k.fajl)}">${esc(k.naziv)}${k.opis?' – '+esc(k.opis):''}</option>`).join('')}
+async function openKomp(fajl){
+  const x=(KOMP||[]).find(k=>k.fajl===fajl);let q;
+  try{const r=await fetch('kompozicije/'+encodeURIComponent(fajl));if(!r.ok)throw 0;q=await r.json()}catch(e){toast('Kompozicija nije dostupna — provjeri internet.');return null}
+  const nm=q.naziv||q.name||(x&&x.naziv)||'Kompozicija';let d;
+  if(q&&Array.isArray(q.figs)&&Array.isArray(q.dancers)){mergeLib(q.lib);d=JSON.parse(JSON.stringify(q));delete d.lib}
+  else if(q&&q.recept){const old=P;P=null;try{d=generate({...DEF,...q.recept,rows:q.recept.rows||rowsOf(DEF)})}finally{P=old}
+    const ks=q.koraci||[],kraj=q.kraj||'k11';
+    d.figs.forEach((fg,i)=>{const kid=i===d.figs.length-1?kraj:(ks.length?ks[i%ks.length]:null),k=kid&&allKomb().find(z=>z.id===kid);if(k){fg.seq=k.s.map(s=>({...s}));syncSteps(fg)}});
+    if(q.opis)d.figs[0].notes=[q.opis,d.figs[0].notes].filter(Boolean).join(' ')}
+  else{toast('Fajl nije prepoznat kao kompozicija.');return null}
+  d.name=nm;d.pid=uid();saveNow();openProject(d);toast('Otvoreno kao nova koreografija: „'+nm+'“');return nm}
+
+/* ---------- chat s komandama ----------
+   Radi bez interneta i bez AI servisa: razumije komande na bosanskom/srpskom/hrvatskom,
+   latinicom ili ćirilicom, s kvačicama ili bez. */
+const CYR={а:'a',б:'b',в:'v',г:'g',д:'d',ђ:'dj',е:'e',ж:'z',з:'z',и:'i',ј:'j',к:'k',л:'l',љ:'lj',м:'m',н:'n',њ:'nj',о:'o',п:'p',р:'r',с:'s',т:'t',ћ:'c',у:'u',ф:'f',х:'h',ц:'c',ч:'c',џ:'dz',ш:'s'};
+const NUMW={jedan:1,jedna:1,jednog:1,jednu:1,jedno:1,dva:2,dvije:2,dve:2,dvoje:2,tri:3,troje:3,cetiri:4,cetvoro:4,pet:5,petoro:5,sest:6,sedam:7,osam:8,devet:9,deset:10,dvanaest:12,sesnaest:16};
+const norm=s=>String(s||'').toLowerCase().replace(/[а-џ]/g,c=>CYR[c]??c).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'dj').replace(/×/g,'x')
+  .replace(/[^a-z0-9/+.,%\- ]+/g,' ').replace(/[a-z]+/g,w=>NUMW[w]!=null?String(NUMW[w]):w).replace(/\s+/g,' ').trim();
+const numIn=(s,re)=>{const m=s.match(re||/(\d+(?:[.,]\d+)?)/);return m?parseFloat(m[1].replace(',','.')):null};
+/* Najbolje poklapanje naziva: cijeli naziv = 100+, sve riječi (i padeži) = 40+, dio riječi = manje. */
+function best(list,q,nameF,min){q=' '+q+' ';let b=null,bs=0;
+  for(const it of list){const n=norm(nameF(it));if(!n)continue;let s=0;
+    if(q.includes(' '+n+' '))s=100+n.length;else if(q.includes(n))s=60+n.length;
+    else{const w=n.split(' ').filter(x=>x.length>1),hit=w.filter(x=>q.includes(x.length>4?x.slice(0,Math.max(4,x.length-2)):' '+x+' ')).length;if(w.length&&hit)s=hit===w.length?40+n.length:20*hit/w.length}
+    if(s>bs){bs=s;b=it}}
+  return bs>=(min??20)?b:null}
+const SEXM=/dje?ca[kc]|deca[kc]|momc|momak|musk/,SEXZ=/dje?vojc|devojc|dje?vojk|devojk|cure|curic|zensk/,ALL_RX=/(^| )(svi|sve|svima|cijel|cel)/;
+const FORMA_AL=[...FORMS,['kolo','krug'],['kolo','kolu'],['linija','red'],['linija','vrsta'],['dvije-linije','2 reda'],['spirala','spirala'],['spirala','puz'],['v','klin'],['sah','sah'],['parovi','parovi'],['polukrug','polukrugu'],['dijagonala','dijagonali']];
+const MOVE_RX=[['kolo-dl',/desno pa (lijevo|levo)|desno i (lijevo|levo)/],['nap-naz',/naprij?ed.?nazad|napred.?nazad/],['njihanje',/njih|njis|ljulj/],['sirenje',/sirenj|skuplj/],
+  ['kolo-d',/kolo (u )?desno|desno kolo|kolom desno/],['kolo-l',/kolo (u )?(lijevo|levo)|(lijevo|levo) kolo|kolom (lijevo|levo)/],['naprijed',/naprijed|napred/],['nazad',/(^| )(nazad|unazad)/],
+  ['desno',/(^| )desno/],['lijevo',/(^| )(lijevo|levo)/],['stoji',/na mj?esti|stoj|miruj/]];
+const moveOf=n=>{const m=MOVE_RX.find(([,r])=>r.test(n));return m?m[0]:null};
+const cf=()=>P.figs[selFig];
+function ensureEdit(){if(playing)pause();view='edit'}
+function ed(fn){edit(fn);renderAll()}
+function who(n){const D=P.dancers,ids=f=>D.filter(f).map(d=>d.id);
+  if(ALL_RX.test(n))return{ids:ids(()=>1),l:'svi'};
+  const g=best(P.groups,n,x=>x.name,40);if(g)return{ids:ids(d=>d.g===g.id),l:g.name};
+  if(SEXM.test(n))return{ids:ids(d=>d.sex==='M'),l:'dječaci'};
+  if(SEXZ.test(n))return{ids:ids(d=>d.sex!=='M'),l:'djevojčice'};
+  if(sel.size)return{ids:[...sel],l:'odabrani ('+sel.size+')'};
+  return{ids:ids(()=>1),l:'svi'}}
+/* Kome se zadaje kretanje: cijeloj formaciji ili grupama čiji su svi članovi u odabiru. */
+function setMoveProp(n,k,v){const f=cf(),w=who(n);
+  if(w.l==='svi'){ed(()=>{f.mode='all';const m=f.moves.all=f.moves.all||{t:'stoji',n:4,max:2};m[k]=v});return 'cijela formacija'}
+  const set=new Set(w.ids),gs=P.groups.filter(g=>{const m=P.dancers.filter(d=>d.g===g.id);return m.length&&m.every(d=>set.has(d.id))});
+  if(!gs.length)return null;
+  ed(()=>{if(f.mode!=='groups'){f.mode='groups';P.groups.forEach(g=>f.moves[g.id]=f.moves[g.id]||{...(f.moves.all||{t:'stoji',n:4,max:2}),link:'1'})}
+    gs.forEach(g=>{const m=f.moves[g.id]=f.moves[g.id]||{t:'stoji',n:4,max:2};m[k]=v})});
+  return gs.map(g=>g.name).join(', ')}
+function xform(n,fn){ensureEdit();const AP=actPos(),w=who(n);ed(()=>{const c=centroid(AP,w.ids);w.ids.forEach(id=>{const p=AP[id];if(p)AP[id]=clampP(fn(p[0]-c[0],p[1]-c[1],c))})});return w.l}
+function meterKey(n){const m=n.match(/(\d+\/\d+)\s*(\(?\s*[\d+ ]+\)?)?/);if(!m)return null;const ks=Object.keys(METERS).filter(k=>k===m[1]||k.startsWith(m[1]+' '));
+  const sub=(m[2]||'').replace(/[^\d+]/g,'');return(sub&&ks.find(k=>k.replace(/\s/g,'').includes('('+sub+')')))||ks[0]||null}
+const stripCmd=(raw,re)=>raw.replace(re,'').replace(/^[\s:=\-–—]+/,'').trim();
+const histLine=(x,i)=>`${i+1}. ${new Date(x.t).toLocaleString()} – ${x.n} (${x.f} figura, ${x.d} plesača)`;
+const fig1=()=>`Figura ${selFig+1}/${P.figs.length}: ${cf().name}`;
+const HELP=`Pišem šta mogu (više komandi odjednom odvoji sa „i“, zarezom ili novim redom):
+• Pusti: pusti · stani · na početak · brzina 75 · metronom uključi
+• Muzika: tempo 120 · brže · sporije 5 · mjera 7/8 · mjera 7/8 2+2+3
+• Figure: figura 3 · sljedeća figura · nova figura Ulaz · dupliraj figuru · obriši figuru 2 · 16 taktova · prelaz 2 · dužina koraka 0.4 · naziv figure Kolo · bilješka tekst · ukloni kraj figure
+• Formacija: formacija kolo · polukrug za dječake · dvije linije prvo djevojčice · svaka grupa u kolo · razmak 0.9 · rotiraj 30 · ogledalo · skupi · raširi · na sredinu
+• Kretanje: kolo desno · kolo lijevo za djevojčice · kolo desno pa lijevo · njihanje · na mjestu · okrenuti ka centru · koraka u stranu 4
+• Koraci: dodaj korak trokorak desno 2 puta · dodaj kombinaciju poskočica · koraci: D L D L · očisti korake
+• Plesači: dodaj 3 dječaka i 2 djevojčice · ukloni 1 dječaka · ukloni M3 · M1 se zove Marko · prikaži imena
+• Koreografija: naziv Moje kolo · scena 12x8 · nacrt srednji 8 dječaka 8 djevojčica 3 min · nacrt svi uzrasti · nova koreografija · sačuvaj kopiju · otvori <naziv> · kompozicija <naziv> · ranije verzije · vrati verziju 2 · sačuvaj fajl · plan · video · stanje
+• Uvijek: poništi · ponovi`;
+let lastKomp=null;
+const RULES=[
+ [/^(pomoc|help|\?|komande|sta (mozes|znas))/,()=>HELP],
+ [/^vrati (na )?verzij\w* (\d+)/,(n,raw,m)=>{if(!histList)return 'Prvo napiši „ranije verzije“.';const x=restoreHist(+m[2]-1);return x?'Vraćena verzija od '+new Date(x.t).toLocaleString()+'. „poništi“ je vraća nazad.':'Nema verzije '+m[2]+'.'}],
+ [/^(ponisti|undo|vrati( to| nazad)?$)/,()=>undoS.length?(undo(),'Poništeno.'):'Nema ništa za poništiti.'],
+ [/^(ponovi|redo)/,()=>redoS.length?(redo(),'Ponovljeno.'):'Nema ništa za ponoviti.'],
+ [/ranij\w* verzij|historij|istorij|^verzije/,()=>{tab='nacrt';renderPanel();loadHist().then(h=>{renderPanel();say(h.length?'Ranije verzije (najnovija prva):\n'+h.slice(0,10).map(histLine).join('\n')+'\nNapiši npr. „vrati verziju 2“.':'Još nema sačuvanih verzija.')});return 'Tražim ranije verzije…'}],
+ [/^(pusti|play|kreni|sviraj|simulacij)/,()=>{if(!playing)play();return 'Puštam.'}],
+ [/^(stani|stop|pauz|zaustavi)/,()=>{if(playing)pause();return 'Zaustavljeno.'}],
+ [/na pocetak|od pocetka/,()=>{seek(0);renderStage();upT();return 'Na početku.'}],
+ [/^brzin\w*\s*(na )?(\d+)/,(n,raw,m)=>{const v=[1,.75,.5].reduce((a,b)=>Math.abs(b*100-m[2])<Math.abs(a*100-m[2])?b:a);const wasP=playing;if(wasP)pause();speed=v;$('#speed').value=String(v);if(wasP)play();return 'Brzina '+v*100+' %.'}],
+ [/metronom/,n=>{metro=/iskljuc|ugasi|bez|off/.test(n)?false:/ukljuc|upali|on\b/.test(n)?true:!metro;ensureAC();upT();return 'Metronom '+(metro?'uključen.':'isključen.')}],
+ [/^(postavi )?(tempo|bpm)\b/,n=>{const v=numIn(n);if(!v)return 'Tempo je '+P.bpm+'. Napiši npr. „tempo 120“.';ed(()=>P.bpm=Math.min(400,Math.max(20,v)));return 'Tempo '+P.bpm+'.'}],
+ [/^(brze|ubrzaj)/,n=>{const d=numIn(n)||10;ed(()=>P.bpm=Math.min(400,+(P.bpm+d).toFixed(1)));return 'Tempo '+P.bpm+'.'}],
+ [/^(sporije|uspori)/,n=>{const d=numIn(n)||10;ed(()=>P.bpm=Math.max(20,+(P.bpm-d).toFixed(1)));return 'Tempo '+P.bpm+'.'}],
+ [/^((postavi )?(mj?era|ritam|takt)\w*\s+(na |je )?\d+\/\d+|\d+\/\d+$|\d+\/\d+ \d)/,n=>{const k=meterKey(n);if(!k)return 'Ne znam tu mjeru. Postoje: '+Object.keys(METERS).join(', ')+'.';ed(()=>P.meter=k);return 'Mjera '+k+'.'}],
+ [/^(napravi |novi |generisi )?nacrt\b|^generisi/,n=>{
+   const g=rowsOf(P.gen)[0]||{};let rows;
+   if(/svi\w* uzrast|svih uzrast|sve uzrast/.test(n))rows=JSON.parse(JSON.stringify(ALLROWS));
+   else{const age=/najmladj/.test(n)?'najmladji':/mladj|mladi\b/.test(n)?'mladji':/srednj/.test(n)?'srednji':/starij/.test(n)?'stariji':/odrasl/.test(n)?'odrasli':(g.age||'srednji');
+     const bm=n.match(/(\d+) ?(dje?ca[kc]|deca[kc]|momc|momak|musk)/),zm=n.match(/(\d+) ?(dje?vojc|devojc|dje?vojk|devojk|cur|zensk)/);
+     const boys=bm?+bm[1]:zm?0:(g.boys??8),girls=zm?+zm[1]:bm?0:(g.girls??8);
+     const gr=/mjesovit|mesovit/.test(n)?(numIn(n,/(\d) (mjesovit|mesovit)?\s*grup/)||1)+'':/odvojen/.test(n)?'mz':/(\d) grup/.test(n)?String(Math.min(3,numIn(n,/(\d) grup/))):(boys&&girls?'mz':'1');
+     rows=[{age,boys:Math.min(60,boys),girls:Math.min(60,girls),gr}]}
+   const o={rows,meter:meterKey(n)||P.meter,bpm:numIn(n,/tempo\s*(\d+(?:[.,]\d+)?)/)||P.bpm,dur:numIn(n,/(\d+(?:[.,]\d+)?)\s*min/)||(P.gen&&P.gen.dur)||2.5,w:P.w,h:P.h};
+   if(!cleanRows(o.rows).length)return 'Treba barem jedan plesač.';
+   ensureEdit();pushU();P=generate(o);genRows=rowsOf(P.gen);save();renderAll();
+   return `Napravljen nacrt: ${P.figs.length} figura, ${P.dancers.length} plesača, ${P.meter}, tempo ${P.bpm}, ${fmt(total()*barDur())}. „poništi“ vraća prethodnu.`}],
+ [/(scen|pozornic|bin)\w*\s*(\d+(?:[.,]\d+)?)\s*(x|\*|na)\s*(\d+(?:[.,]\d+)?)/,(n,raw,m)=>{const w=parseFloat(m[2].replace(',','.')),h=parseFloat(m[4].replace(',','.'));ed(()=>{P.w=Math.min(40,Math.max(4,w));P.h=Math.min(30,Math.max(3,h))});return `Scena ${P.w} × ${P.h} m.`}],
+ [/^sirin\w*/,n=>{const v=numIn(n);if(!v)return null;ed(()=>P.w=Math.min(40,Math.max(4,v)));return 'Širina scene '+P.w+' m.'}],
+ [/^dubin\w*/,n=>{const v=numIn(n);if(!v)return null;ed(()=>P.h=Math.min(30,Math.max(3,v)));return 'Dubina scene '+P.h+' m.'}],
+ [/^(naziv|ime|nazovi|preimenuj)\w* figur/,(n,raw,m)=>{const t=stripCmd(raw,/^\s*\S+\s+\S*\s*(u\s+|je\s+)?/i);if(!t)return null;ed(()=>cf().name=t);return 'Figura se zove „'+t+'“.'}],
+ [/^(naziv|nazovi|preimenuj|ime koreograf)/,(n,raw,m)=>{const t=stripCmd(raw,/^\s*(ime\s+koreografije|\S+)\s*(koreografiju\s+|je\s+|u\s+)?/i);if(!t)return 'Napiši npr. „naziv Moje kolo“.';ed(()=>P.name=t);return 'Koreografija se zove „'+t+'“.'}],
+ [/^(biljesk|napomen)/,(n,raw,m)=>{const t=stripCmd(raw,/^\s*\S+/);ed(()=>cf().notes=t);return t?'Bilješka upisana za figuru '+(selFig+1)+'.':'Bilješka obrisana.'}],
+ [/^(nova|novu|dodaj) figur/,(n,raw,m)=>{const t=stripCmd(raw,/^\s*\S+\s+\S+/),nm=/^\d+\s*takt/i.test(t)?'':t,bars=numIn(n,/(\d+) takt/);ensureEdit();
+   ed(()=>{const nf=JSON.parse(JSON.stringify(cf()));nf.id=uid();nf.pos=Object.fromEntries(Object.entries(endPos(selFig)).map(([k,v])=>[k,[v[0],v[1]]]));delete nf.end;nf.seq=[];nf.name=nm||'Nova figura';nf.bars=bars||8;nf.trans=1;nf.notes='';nf.mode='all';nf.moves={all:{t:'stoji',n:4,max:2}};P.figs.splice(selFig+1,0,nf);selFig++});return 'Dodata '+fig1()+'.'}],
+ [/^(dupliraj|udvostruci|kopiraj figur)/,()=>{ed(()=>{const nf=JSON.parse(JSON.stringify(cf()));nf.id=uid();nf.name+=' (kopija)';P.figs.splice(selFig+1,0,nf);selFig++});return 'Duplirano. '+fig1()+'.'}],
+ [/^(obrisi|ukloni|izbrisi) (kraj|zavrsetak)/,()=>{if(!cf().end)return 'Figura nema postavljen kraj.';ed(()=>{delete cf().end;editPhase='start'});return 'Kraj figure uklonjen — opet važi kretanje.'}],
+ [/^(obrisi|ukloni|izbrisi) figur\w*\s*(\d+)?/,(n,raw,m)=>{const i=m[2]?+m[2]-1:selFig;if(i<0||i>=P.figs.length)return 'Nema figure '+m[2]+'.';if(P.figs.length<2)return 'Ne mogu obrisati jedinu figuru.';const nm=P.figs[i].name;ed(()=>{P.figs.splice(i,1);selFig=Math.min(Math.max(0,selFig>i?selFig-1:selFig),P.figs.length-1)});return 'Obrisana figura „'+nm+'“.'}],
+ [/prelaz\w*/,n=>{const v=numIn(n);if(v==null)return null;ed(()=>cf().trans=Math.max(0,v));return 'Prelaz '+cf().trans+' takt.'}],
+ [/duzin\w* korak/,n=>{const v=numIn(n);if(!v)return null;ed(()=>cf().sl=Math.max(.05,v>3?v/100:v));return 'Dužina koraka '+cf().sl+' m.'}],
+ [/(\d+) ?takt|takt\w*\s*(na |=)?\s*\d/,n=>{const v=numIn(n,/(\d+) ?takt/)??numIn(n,/takt\w*\s*(?:na |=)?\s*(\d+)/),fi=numIn(n,/figur\w*\s+(\d+)/),i=fi?fi-1:selFig;if(!v||!P.figs[i])return null;ed(()=>P.figs[i].bars=Math.max(1,Math.round(v)));return `Figura ${i+1} ima ${P.figs[i].bars} taktova.`}],
+ [/^(idi na |otvori |prikazi |izaberi |predji na )?figur\w*\s*(\d+)$/,(n,raw,m)=>{const i=+m[2]-1;if(!P.figs[i])return 'Ima samo '+P.figs.length+' figura.';selectFig(i);return fig1()+'.'}],
+ [/^(sljedec|sledec|naredn|iduc)\w* figur/,()=>{if(selFig>=P.figs.length-1)return 'Ovo je zadnja figura.';selectFig(selFig+1);return fig1()+'.'}],
+ [/^(prethodn|predhodn)\w* figur/,()=>{if(selFig<1)return 'Ovo je prva figura.';selectFig(selFig-1);return fig1()+'.'}],
+ [/^(dodaj|jos)\b/,n=>{const bm=n.match(/(\d+)? ?(dje?ca[kc]|deca[kc]|momc|momak|musk)/),zm=n.match(/(\d+)? ?(dje?vojc|devojc|dje?vojk|devojk|cur|zensk)/);if(!bm&&!zm)return null;
+   const out=[];ed(()=>[[bm,'M'],[zm,'Z']].forEach(([m,sx])=>{if(!m)return;const c=Math.min(60,+m[1]||1);for(let k=0;k<c;k++){addDancer(sx);const d=P.dancers[P.dancers.length-1],same=P.dancers.filter(x=>x.sex===sx&&x!==d).pop();if(same)d.g=same.g}out.push(c+(sx==='M'?' dječ.':' djevoj.'))}));
+   return 'Dodano: '+out.join(', ')+'. Stoje dolje desno — rasporedi ih (npr. „formacija kolo“).'}],
+ [/^(ukloni|obrisi|izbrisi|makni) ([mz]\d+)$/,(n,raw,m)=>{const d=P.dancers.find(x=>norm(x.lab)===m[2]);if(!d)return 'Nema plesača '+m[2].toUpperCase()+'.';ed(()=>{P.dancers=P.dancers.filter(x=>x!==d);P.figs.forEach(f=>{delete f.pos[d.id];if(f.end)delete f.end[d.id]});sel.delete(d.id)});return 'Uklonjen '+d.lab+' ('+d.name+').'}],
+ [/^(ukloni|obrisi|izbrisi|makni)\b/,n=>{const bm=n.match(/(\d+)? ?(dje?ca[kc]|deca[kc]|momc|momak|musk)/),zm=n.match(/(\d+)? ?(dje?vojc|devojc|dje?vojk|devojk|cur|zensk)/),m=bm||zm;if(!m)return null;
+   const sx=bm?'M':'Z',c=+m[1]||1,list=P.dancers.filter(d=>(d.sex==='M')===(sx==='M')).slice(-c);if(!list.length)return 'Nema koga ukloniti.';
+   ed(()=>{const ids=new Set(list.map(d=>d.id));P.dancers=P.dancers.filter(d=>!ids.has(d.id));P.figs.forEach(f=>ids.forEach(id=>{delete f.pos[id];if(f.end)delete f.end[id]}));ids.forEach(id=>sel.delete(id))});return 'Uklonjeno: '+list.map(d=>d.lab).join(', ')+'.'}],
+ [/^([mz]\d+) (se zove|zove se|je|ime)\b|^([mz]\d+)$/,(n,raw,m)=>{const d=P.dancers.find(x=>norm(x.lab)===(m[1]||m[3]));if(!d)return null;const t=stripCmd(raw,/^\s*\S+\s*(se\s+zove\s+|je\s+|ime\s+)?/i);if(!t)return null;ed(()=>d.name=t);if((P.labels||'oznake')==='oznake')P.labels='inicijali';renderAll();return d.lab+' se zove '+t+'.'}],
+ [/(prikazi|pokazi|oznac\w*)?\s*(imena|inicijal|oznake)\b/,n=>{const v=/imena/.test(n)?'imena':/inicijal/.test(n)?'inicijali':'oznake';ed(()=>P.labels=v);return 'Na pozornici: '+{imena:'inicijali i ime',inicijali:'inicijali',oznake:'oznake M1, Ž1…'}[v]+'.'}],
+ [/iz ugla (publik|plesac|plesaca)/,n=>{const v=/publik/.test(n)?'publika':'plesac';ed(()=>P.persp=v);return 'Desno/lijevo se računa iz ugla '+(v==='publika'?'publike.':'plesača.')}],
+ [/^(ocisti|obrisi|ukloni|izbrisi) korak/,()=>{ed(()=>{cf().seq=[];cf().steps=''});return 'Koraci figure obrisani.'}],
+ [/^(dodaj )?kombinacij/,n=>{const q=n.replace(/^(dodaj )?kombinacij\w*/,''),k=best(allKomb(),q,x=>x.n);if(!k)return 'Ne znam tu kombinaciju. Postoje: '+allKomb().map(x=>x.n).join(', ')+'.';ed(()=>{const f=cf();f.seq=[...(f.seq||[]),...k.s.map(s=>({...s}))];syncSteps(f)});return 'Dodana kombinacija „'+k.n+'“ u figuru '+(selFig+1)+'.'}],
+ [/^(dodaj )?korak\b/,n=>{let q=n.replace(/^(dodaj )?korak\w*/,'');const xm=q.match(/(?:^| )x ?(\d+)|(\d+) ?(?:x|puta|put)\b/),x=xm?+(xm[1]||xm[2]):1;q=q.replace(/(?:^| )x ?\d+|\d+ ?(?:x|puta|put)\b/,' ');
+   const st=best(allSteps(),q,s=>s.n);if(!st)return 'Ne znam taj korak. Postoje: '+allSteps().map(s=>s.n).join(', ')+'.';
+   ed(()=>{const f=cf();f.seq=f.seq||[];const l=f.seq[f.seq.length-1];if(l&&l.id===st.id)l.x=(l.x||1)+x;else f.seq.push({id:st.id,x});syncSteps(f)});return 'Dodan korak „'+st.n+'“'+(x>1?' ×'+x:'')+' u figuru '+(selFig+1)+'.'}],
+ [/^razmak/,n=>{let v=numIn(n);if(!v)return 'Razmak je '+fopt.sp.toFixed(2)+' m.';if(v>5)v/=100;fopt.sp=Math.min(1.6,Math.max(.4,v));renderPanel();return 'Razmak za formacije '+fopt.sp.toFixed(2)+' m (važi za sljedeću formaciju).'}],
+ [/koraka? u (jednu )?stran/,n=>{const v=numIn(n);if(!v)return null;const r=setMoveProp(n,'n',Math.max(1,Math.round(v)));return r?r+': '+Math.round(v)+' koraka u jednu stranu.':null}],
+ [/^(kartic\w*|tab|prikazi kartic\w*)\s*(figur|formacij|korac|plesac|muzik|nacrt)/,(n,raw,m)=>{tab={figur:'fig',formacij:'form',korac:'kor',plesac:'ples',muzik:'muz',nacrt:'nacrt'}[m[2]];renderPanel();return 'Otvorena kartica.'}],
+ [/okrenu|okreni se|licem|ledjima|gledaju/,n=>{const v=/ledjima/.test(n)?'nazad':/od (centr|sredin)|(^| )van|napolj/.test(n)?'van':/centr|sredin/.test(n)?'centar':/kretanj|smj?er/.test(n)?'kretanje':/publik|naprij?ed|napred/.test(n)?'publika':/auto/.test(n)?'auto':null;
+   if(!v)return null;const r=setMoveProp(n,'face',v);return r?r+' – okrenuti: '+FC[v].toLowerCase()+'.':'Nema grupe samo s tim plesačima.'}],
+ [/formacij|rasporedi|postavi|stanite|stanu|^u (krug|kolo|red|liniju|polukrug|kolonu|parove)/,n=>{
+   const ft=best(FORMA_AL,n.replace(/formacij\w*/,''),x=>x[1]);if(!ft)return 'Koju formaciju? Postoje: '+FORMS.map(x=>x[1]).join(', ')+'.';
+   const o={...fopt};if(/prvo (dje?ca|deca|momc)/.test(n))o.ord='mz';else if(/prvo (dje?voj|devoj|cur)/.test(n))o.ord='zm';else if(/naizmjen|naizmen|par po par/.test(n))o.ord='alt';else if(/po spisku/.test(n))o.ord='kako';
+   const pg=/svak\w* grup|po grupama/.test(n);if(pg)o.perG=true;ensureEdit();const AP=actPos(),w=pg?{ids:P.dancers.map(d=>d.id),l:'svaka grupa'}:who(n);
+   ed(()=>arrange(AP,w.ids,ft[0],o));return 'Formacija „'+FORMS.find(x=>x[0]===ft[0])[1]+'“ – '+w.l+' (figura '+(selFig+1)+(editPhase==='end'?', kraj':'')+').'}],
+ [/rotir|zarotir|okreni formacij/,n=>{let d=numIn(n)||15;if(/lijevo|levo|suprotn|kontra/.test(n))d=-d;const r=d*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return 'Rotirano '+d+'° – '+xform(n,(x,y,o)=>[o[0]+x*c-y*s,o[1]+x*s+y*c])+'.'}],
+ [/ogledal|preslikaj|zrcal/,n=>{const v=/gore|dolj|dole|naprij?ed|napred|nazad|vertikal/.test(n);return 'Preslikano '+(v?'↕':'↔')+' – '+xform(n,(x,y,o)=>v?[o[0]+x,o[1]-y]:[o[0]-x,o[1]+y])+'.'}],
+ [/^(skupi|suzi|zbij|priblizi)/,n=>'Skupljeno – '+xform(n,(x,y,o)=>[o[0]+x*.85,o[1]+y*.85])+'.'],
+ [/^(rasiri|prosiri|razmakni|udalji)/,n=>'Rašireno – '+xform(n,(x,y,o)=>[o[0]+x*1.15,o[1]+y*1.15])+'.'],
+ [/na sredin|centrir/,n=>'Na sredini – '+xform(n,(x,y)=>[P.w/2+x,P.h/2+y])+'.'],
+ [/kretanj|kretnj|smjer|smer|kreci|kretu|(^| )idu |kolo (u )?(desno|lijevo|levo)|kolom|^(pomak|desno|lijevo|levo|naprij?ed|napred|nazad|njih|na mj?est|sirenj|stoj)/,n=>{
+   const t=moveOf(n);if(!t)return 'Koje kretanje? '+MOVES.map(x=>x[1]).join(', ')+'.';const r=setMoveProp(n,'t',t);if(!r)return 'Nema grupe samo s tim plesačima.';
+   return r+': '+MV[t]+' (figura '+(selFig+1)+').'+(cf().end?' Pažnja: figura ima postavljen kraj, pa se kretanje ne koristi — napiši „ukloni kraj figure“.':'')}],
+ [/^nov\w* koreografij/,()=>{saveNow();openProject(newProject());return 'Nova koreografija otvorena. Prethodna je sačuvana.'}],
+ [/^(sacuvaj|napravi) kopij/,()=>{saveNow();const c=JSON.parse(JSON.stringify(P));c.pid=uid();c.name=(c.name||'')+' (kopija)';openProject(c);return 'Napravljena kopija: „'+P.name+'“.'}],
+ [/^(sacuvaj|izvezi|snimi) (fajl|json|rezerv|backup)|^backup/,()=>{saveFile(fname('json'),JSON.stringify({...P,lib:LIB}),null);return 'Otvaram čuvanje fajla — izaberi „Sačuvaj u Fajlove“.'}],
+ [/^(lista |sve )?kompozicije$/,()=>{loadKomp().then(l=>say(l.length?'Gotove kompozicije:\n'+l.map((k,i)=>`${i+1}. ${k.naziv}`).join('\n')+'\nNapiši npr. „kompozicija 2“ ili izaberi gore.':'Nema dostupnih kompozicija.'));return 'Učitavam listu…'}],
+ [/^(ucitaj |otvori )?(gotov\w* )?kompozicij\w*/,n=>{const q=n.replace(/^(ucitaj |otvori )?(gotov\w* )?kompozicij\w*\s*/,'');
+   loadKomp().then(l=>{const i=/^\d+$/.test(q)?+q-1:-1,k=i>=0?l[i]:best(l,q,x=>x.naziv);if(!k){say('Ne nalazim tu kompoziciju. Napiši „kompozicije“ za listu.');return}openKomp(k.fajl).then(nm=>say(nm?'Otvorena kompozicija „'+nm+'“ kao nova koreografija.':'Kompozicija nije dostupna.'))});return 'Tražim kompoziciju…'}],
+ [/^otvori\b/,n=>{const q=n.replace(/^otvori\s*(koreografij\w*)?\s*/,'');if(!q)return null;const e=best(Object.entries(LST).filter(([id])=>id!==P.pid),q,x=>x[1].name,10);
+   if(e){openProject(e[1].data);return 'Otvorena koreografija „'+P.name+'“.'}
+   loadKomp().then(l=>{const k=best(l,q,x=>x.naziv);if(k)openKomp(k.fajl).then(nm=>say(nm?'Otvorena kompozicija „'+nm+'“.':'Kompozicija nije dostupna.'));else say('Nemam koreografiju ni kompoziciju s tim nazivom.')});return 'Tražim…'}],
+ [/^(plan|prikazi plan)/,()=>{$('#chat').hidden=true;openPlan();return 'Otvoren plan za probu.'}],
+ [/^(video|snimi video|snimanje)/,()=>{$('#chat').hidden=true;openVid();return 'Otvoren video.'}],
+ [/^(stanje|info|status|sta imam|pregled)/,()=>`${P.name}\n${planInfo()}\n${fig1()} · ${MV[(cf().moves.all||{}).t]&&cf().mode==='all'?MV[cf().moves.all.t]:'kretanje po grupama'}`],
+];
+/* Ako ništa ne odgovara: sama formacija („polukrug“) ili samo kretanje („njihanje“). */
+function fallback(n){const ft=best(FORMA_AL,n,x=>x[1],100);return ft&&n.split(' ').length<=4?runOne('formacija '+n):null}
+function runOne(raw){const n=norm(raw);if(!n)return null;
+  if(/^\s*koraci\s*[:=]/i.test(raw)){const t=stripCmd(raw,/^\s*koraci\s*[:=]/i);ed(()=>{cf().steps=t;cf().seq=[]});return 'Koraci figure '+(selFig+1)+': '+t}
+  for(const[re,fn]of RULES){const m=n.match(re);if(!m)continue;const r=fn(n,raw,m);if(r!=null)return r}
+  return fallback(n)}
+/* Jedna poruka može imati više komandi: „dodaj 3 dječaka i 2 djevojčice, formacija kolo“. */
+function runCmd(text){const nt=norm(text);
+  if(/^(naziv|ime|nazovi|preimenuj|biljesk|napomen|nacrt|napravi nacrt|novi nacrt|generisi|[mz]\d+ |(dodaj )?kombinacij|(ucitaj |otvori )?(gotov\w* )?kompozicij|otvori )/.test(nt)||/^\s*koraci\s*[:=]/i.test(text))return runOne(text)||nerazumio(text);
+  const parts=text.split(/\s*(?:;|\n|,\s+|\s+zatim\s+|\s+onda\s+|\s+i\s+)\s*/i).filter(s=>s.trim()),out=[];let verb='';
+  for(const p of parts){let r=null;try{r=runOne(p);if(r==null&&verb)r=runOne(verb+' '+p)}catch(e){r='Greška pri izvršavanju „'+p+'“.';console.error(e)}
+    if(r==null)out.push(nerazumio(p));else{out.push(r);verb=norm(p).split(' ')[0]}}
+  return out.join('\n')}
+const nerazumio=p=>'Nisam razumio „'+p.trim()+'“. Napiši „pomoć“ za listu komandi.';
+function say(t,u){const l=$('#chl'),d=document.createElement('div');d.className='msg '+(u?'u':'b');d.textContent=t;l.appendChild(d);l.scrollTop=l.scrollHeight}
+const CHIPS=['pomoć','pusti','stani','formacija kolo','kolo desno','tempo 120','dodaj 2 dječaka','nova figura','sljedeća figura','poništi','kompozicije','ranije verzije'];
+function openChat(){const c=$('#chat');c.hidden=false;
+  if(!$('#chl').children.length){say('Zdravo! Ovdje pišeš komande, a ja ih odmah izvršim u aplikaciji — radi i bez interneta.\nNpr. „formacija kolo i kolo desno“, „tempo 130“, „dodaj 2 djevojčice“, „nova figura Ulaz“.\nNapiši „pomoć“ za sve komande. Gore možeš izabrati gotovu kompoziciju.');
+    $('#chs').innerHTML=CHIPS.map(t=>`<button type="button">${esc(t)}</button>`).join('')}
+  loadKomp();if(!matchMedia('(pointer:coarse)').matches)$('#chin').focus()}
+$('#bChat').onclick=()=>$('#chat').hidden?openChat():($('#chat').hidden=true);
+$('#chX').onclick=()=>$('#chat').hidden=true;
+$('#chMin').onclick=()=>{const c=$('#chat');c.classList.toggle('min');$('#chMin').textContent=c.classList.contains('min')?'+':'−';$('#chMin').setAttribute('aria-label',c.classList.contains('min')?'Povećaj chat':'Smanji chat')};
+$('#chs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;say(b.textContent,1);say(runCmd(b.textContent))});
+$('#chf').addEventListener('submit',e=>{e.preventDefault();const i=$('#chin'),t=i.value.trim();if(!t)return;i.value='';say(t,1);say(runCmd(t));if(matchMedia('(pointer:coarse)').matches)i.blur()});
+$('#kOpen').onclick=()=>{const v=$('#kSel').value;if(!v){say('Prvo izaberi kompoziciju u listi.');return}const k=(KOMP||[]).find(x=>x.fajl===v);say('Otvori: '+(k?k.naziv:v),1);openKomp(v).then(nm=>say(nm?'Otvorena kompozicija „'+nm+'“ kao nova koreografija. Tvoja prethodna je sačuvana.':'Kompozicija nije dostupna — provjeri internet.'))};
+
 /* ---------- start ---------- */
-try{P=JSON.parse(localStorage.getItem(KEY))}catch(e){P=null}
-if(!P||!Array.isArray(P.figs)||!P.figs.length||!Array.isArray(P.dancers)){P=null;P=generate({...DEF});P.name='Kolo – primjer (10 dječaka, 6 djevojčica)'}
+(async()=>{
+const okP=q=>!!(q&&Array.isArray(q.figs)&&q.figs.length&&Array.isArray(q.dancers));
+let loc=null;try{loc=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const[bl,bc]=await Promise.all([idbGet('lista'),idbGet('cur')]);
+if(bl&&typeof bl==='object')for(const[id,x]of Object.entries(bl))if(x&&okP(x.data)&&(!LST[id]||(+LST[id].upd||0)<(+x.upd||0)))LST[id]=x;
+const cand=[loc,bc].filter(okP);
+cand.slice().forEach(c=>{const e=c.pid&&LST[c.pid];if(e&&okP(e.data))cand.push(e.data)});
+cand.sort((a,b)=>(+b.saved||0)-(+a.saved||0));
+P=cand[0]||null;const restored=!!P&&P!==loc&&(!okP(loc)||(+P.saved||0)>(+loc.saved||0));
+if(!P){P=generate({...DEF});P.name='Kolo – primjer (10 dječaka, 6 djevojčica)'}
 fopt.sp=(AGES[rowsOf(P.gen)[0].age]||AGES.srednji).sp;
 if(!P.pid)P.pid=uid();P.figs.forEach(f=>{if(f.seq)f.seq=f.seq.filter(q=>q&&q.id)});saveNow();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 renderAll();
+if(restored)toast('Koreografija je vraćena iz rezervne baze.');
 idbGet('song').then(s=>{if(s&&s.buf){P.song=s.name;loadBuf(s.buf,s.type);if(tab==='muz')renderPanel()}});
+loadKomp();
+})();
 }
 </script>
 </body>

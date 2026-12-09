@@ -1,0 +1,7 @@
+{
+  "naziv": "Mlađi – dječje kolo",
+  "opis": "5 dječaka i 5 djevojčica (6–9 god.), 2/4, oko 2 min.",
+  "recept": {"rows": [{"age": "mladji", "boys": 5, "girls": 5, "gr": "1"}], "meter": "2/4", "bpm": 116, "dur": 2, "w": 12, "h": 8},
+  "koraci": ["k1", "k3", "k2"],
+  "kraj": "k11"
+}

@@ -39,6 +39,12 @@ NA IPHONEU / IPADU
 
 GDJE SE ČUVAJU KOREOGRAFIJE
 ---------------------------
+Svaka izmjena se odmah snima na dva mjesta u Safariju (brza memorija i
+rezervna baza), i u trenutku kad zatvoriš aplikaciju ili pređeš u drugu.
+Nagli prekid zato ne briše izmjene.
+Aplikacija sama čuva i ranije verzije (svake 2 minute rada, zadnjih 30):
+Nacrt → "Prikaži ranije verzije" → Vrati.
+
 Sve se čuva na samom uređaju (u Safariju), ne na internetu.
 - Svaki uređaj ima svoje koreografije.
 - Ako obrišeš podatke Safarija ili ukloniš ikonu, koreografije nestaju.
@@ -58,3 +64,29 @@ traje. Na kraju "Pošalji ili sačuvaj…" otvara meni za dijeljenje
 (Viber, WhatsApp, Sačuvaj video u Fotografije, Sačuvaj u Fajlove).
 
 Djeca ne trebaju aplikaciju – samo video.
+
+
+CHAT S KOMANDAMA
+----------------
+Dugme "Chat" gore. Napiši šta želiš, npr.:
+  formacija kolo i kolo desno
+  tempo 130
+  dodaj 3 dječaka i 2 djevojčice
+  nova figura Ulaz
+  dodaj korak trokorak desno 2 puta
+  nacrt srednji 8 dječaka 8 djevojčica 3 min
+Napiši "pomoć" za sve komande. Radi bez interneta i bez naloga
+(nije vanjski AI, nego aplikacija sama razumije komande).
+"poništi" vraća zadnju promjenu.
+
+
+GOTOVE KOMPOZICIJE
+------------------
+U chatu (lista gore) ili u kartici Nacrt → Gotove kompozicije.
+Otvara se kao nova koreografija, tvoje ostaju sačuvane.
+
+Nova gotova kompozicija za sve korisnike:
+1. U aplikaciji: Nacrt → "Sačuvaj fajl koreografije" (.json).
+2. Na GitHubu otvori folder "kompozicije" → Add file → Upload files
+   i postavi taj fajl. Ime fajla postaje naziv u listi.
+3. Nakon minut-dva pojavi se svima u listi.
