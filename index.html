@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Koreograf">
+<title>Folklor koreograf</title>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#c8102e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+/* VOICE: radni alat instruktora — jasan, brz, bez ukrasa osim jednog vezenog motiva
+   IDEA: plan pozornice odozgo, kao kredom nacrtana proba na podu dvorane
+   PICTURE: tamna pozornica s mrežom, plesači kao obojeni žetoni, strelice smjera kola
+   COLOUR and TYPE: folklorna crvena #c8102e, crna, bijela; sistemski font 800 za naslove i brojanje
+   LAYOUT: pozornica + transport + vremenska linija lijevo, panel s karticama desno; na telefonu sve u stupcu */
+:root{--bg:#fff;--ink:#17161a;--mut:#615c66;--line:#e4e0e3;--panel:#f6f4f5;--acc:#c8102e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121316;--ink:#ecebe8;--mut:#a29ea6;--line:#2c2e34;--panel:#1a1c20;--acc:#e0263f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121316;--ink:#ecebe8;--mut:#a29ea6;--line:#2c2e34;--panel:#1a1c20;--acc:#e0263f;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:600 15px -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);color:#fff;border-color:transparent}
+input,select,textarea{font:16px -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:44px;width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--acc);color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left))}
+.top input{background:transparent;border:0;color:#fff;font:800 24px/1.1 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;flex:1 1 200px;padding:6px 0;min-height:40px}
+.top input:focus{outline:2px solid #fff}
+.top button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+.top .seg button.on{background:#fff;color:var(--acc)}
+.seg{display:inline-flex;gap:0}.seg button{border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+@media(max-width:600px){.top{gap:6px}.top input{font-size:20px;flex-basis:100%}.top button{min-height:40px;padding:0 10px;font-size:14px}}
+.vez{height:12px;background:#17161a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M12 1l5 5-5 5-5-5z' fill='%23c8102e'/%3E%3Cpath d='M12 4l2 2-2 2-2-2z' fill='%23fff'/%3E%3Ccircle cx='0' cy='6' r='1.6' fill='%23fff'/%3E%3Ccircle cx='24' cy='6' r='1.6' fill='%23fff'/%3E%3C/svg%3E") repeat-x}
+</style>
+<header class="top">
+  <input id="pname" aria-label="Naziv koreografije">
+  <button id="bPlan">Plan za probu</button><button id="bVid">Video</button><button id="undo" title="Poništi">↶</button><button id="redo" title="Ponovi">↷</button>
+  <div class="seg" id="vseg"><button data-v="edit">Uređivanje</button><button data-v="sim">Simulacija</button></div>
+</header>
+<div class="vez"></div>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 390px;align-items:start}
+.left{padding:12px max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:10px}
+.hint{font-size:14px;color:var(--mut);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#stage{width:100%;height:auto;max-height:64vh;display:block;touch-action:none;user-select:none;-webkit-user-select:none;background:#151417;border-radius:14px}
+#stage text{font-family:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;font-weight:800;pointer-events:none}
+.tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tr .ic{width:48px;padding:0;display:grid;place-items:center}
+.tr svg{width:20px;height:20px;fill:currentColor}
+.cnt{display:flex;align-items:center;gap:12px;flex:1 1 220px}
+#cnt{font:800 44px/1 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;color:var(--acc);min-width:2.4em;text-align:center}
+#pos{font-weight:600}#fnm{font-size:14px;color:var(--mut)}
+.tl{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel);-webkit-overflow-scrolling:touch}
+.tli{position:relative;height:112px;touch-action:pan-x}
+.rul{position:absolute;inset:0 0 auto 0;height:20px;font-size:13px;color:var(--mut)}
+.rul span{position:absolute;top:1px;border-left:1px solid var(--line);padding-left:3px;height:112px}
+#wf{position:absolute;top:22px;left:0;height:34px;pointer-events:none}
+.blk{position:absolute;top:60px;height:46px;border-radius:8px;color:#fff;font-size:13px;line-height:1.2;padding:5px 7px;overflow:hidden;white-space:nowrap;border:2px solid transparent;cursor:pointer}
+.blk.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
+.blk i{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.28) 0 4px,transparent 4px 9px)}
+.blk b,.blk small{position:relative;display:block;overflow:hidden;text-overflow:ellipsis}
+#ph{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);pointer-events:none}
+.tlbar{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);flex-wrap:wrap}
+.tlbar button{min-height:36px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}#stage{max-height:none}}
+</style>
+<main class="app">
+<section class="left">
+  <div class="hint"><div class="seg ph2" id="phase"><button data-p="start">Početak figure</button><button data-p="end">Kraj figure</button></div><span id="mhint"></span><span id="legend"></span></div>
+  <svg id="stage" role="img" aria-label="Pozornica s plesačima"></svg>
+  <div class="tr">
+    <button class="ic" id="bStart" title="Na početak"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button class="ic pri" id="bPlay" title="Pusti / pauza"><svg viewBox="0 0 24 24" id="playIc"><path d="M7 4v16l13-8z"/></svg></button>
+    <div class="cnt"><div id="cnt">–</div><div><div id="pos">Takt 1</div><div id="fnm"></div><div id="stp"></div></div></div>
+    <select id="speed" style="width:auto" aria-label="Brzina"><option value="1">100 %</option><option value="0.75">75 %</option><option value="0.5">50 %</option></select>
+    <button id="bMet" title="Metronom">Metronom</button>
+  </div>
+  <div class="tlbar"><span>Vremenska linija · dodirni figuru za uređivanje, prazno mjesto za skok</span><span style="flex:1"></span><button id="zOut">−</button><button id="zIn">+</button></div>
+  <div class="tl" id="tl"><div class="tli" id="tli"></div></div>
+</section>
+
+<style>
+.panel{border-left:1px solid var(--line);background:var(--panel);position:sticky;top:0;max-height:100dvh;overflow:auto;padding-bottom:env(safe-area-inset-bottom)}
+@media(max-width:900px){.panel{position:static;max-height:none;border-left:0;border-top:1px solid var(--line)}}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1 0 auto;border:0;border-radius:0;background:transparent;min-height:50px;border-bottom:3px solid transparent;color:var(--mut)}
+.tabs button.on{border-bottom-color:var(--acc);color:var(--ink)}
+.pb{padding:12px 16px 48px}
+.pb h3{font:800 22px/1.15 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;margin:6px 0 4px}
+.pb h4{font-size:16px;margin:18px 0 6px}
+.pb p,.pb small{color:var(--mut);font-size:14px}
+.pb small{display:block;margin-top:3px}
+.pb label{display:block;font-size:14px;color:var(--mut);margin:9px 0}
+.pb label>input,.pb label>select,.pb label>textarea{margin-top:4px}
+.r2,.r3{display:grid;gap:8px}.r2{grid-template-columns:repeat(2,minmax(0,1fr))}.r3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chk{display:flex!important;align-items:center;gap:10px;color:var(--ink)!important}.chk input{width:22px;height:22px;min-height:0;margin:0}
+.forms{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.forms button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;font-size:13px;height:auto}
+.forms svg{width:52px;height:36px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border-radius:999px;min-height:40px;display:inline-flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.mv{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:8px 0;background:var(--bg)}
+.mv .r3 label{margin:4px 0}
+.dl{display:grid;grid-template-columns:44px minmax(0,1fr) 52px minmax(0,1fr) 44px;gap:6px;align-items:center;margin:6px 0}
+.dl button{padding:0}
+.badge{width:40px;height:40px;display:grid;place-items:center;color:#fff;font:800 13px -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif}
+.gl{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;margin:6px 0}
+.gl input[type=color]{padding:2px;height:44px}
+.warn{background:var(--bg);border:1px solid var(--acc);border-radius:12px;padding:10px 12px;margin-top:10px}
+.note{font-size:13px;color:var(--mut);margin-top:14px}
+.rowh{display:flex;justify-content:space-between;align-items:center}.rowh button{min-height:36px}
+.gr>button{width:100%;margin-top:4px}
+.plan{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:0 max(16px,env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.plan .ph{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) 0 10px;z-index:1;border-bottom:1px solid var(--line)}
+.plan h2{font:800 28px/1.1 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;margin:0}
+.plan .sum{color:var(--mut);margin:12px 0}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.pc{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel)}
+.pc svg{width:100%;height:auto;display:block;background:#151417;border-radius:10px}
+.pc svg text{font-family:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;font-weight:800}
+.pc h3{font:800 19px/1.2 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;margin:10px 0 2px}.pc p,.pc li{font-size:15px;margin:4px 0}.pc ul{padding-left:18px;margin:6px 0}
+.pc .meta{color:var(--mut)}
+.ph2 button{min-height:36px;font-size:14px}.ph2 button.on{background:var(--acc);color:#fff;border-color:transparent}
+#stp{font-size:14px;font-weight:600;color:var(--acc)}
+.sq{display:grid;grid-template-columns:minmax(0,1fr) 40px 34px 40px 40px 40px;gap:5px;align-items:center;margin:6px 0;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
+.sq button{padding:0}.sq span{text-align:center;font-weight:600}
+.sq small,.lib small{display:block;color:var(--mut);font-size:13px}
+.lib{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.row-in{display:flex;gap:8px;margin-top:8px}.row-in input{flex:1}
+.myf{position:relative}.myf>button:first-child{width:100%}.myf small{font-size:12px;color:var(--mut)}
+.forms .myf .x{position:absolute;top:3px;right:3px;min-height:28px;width:28px;padding:0;border-radius:50%;display:grid;place-items:center}
+.vbox{max-width:720px;margin:14px 0}.vbox video{width:100%;border-radius:12px;background:#000}
+.recbar{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));background:#17161a;color:#fff;border-radius:999px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.recbar button{min-height:38px;border-radius:999px}
+.recbar[hidden]{display:none}
+.rdot{width:12px;height:12px;border-radius:50%;background:#e0263f;animation:bl 1s infinite}@keyframes bl{50%{opacity:.25}}
+</style>
+<aside class="panel">
+  <nav class="tabs" id="tabs">
+    <button data-t="fig">Figura</button><button data-t="form">Formacija</button><button data-t="kor">Koraci</button><button data-t="ples">Plesači</button><button data-t="muz">Muzika</button><button data-t="nacrt">Nacrt</button>
+  </nav>
+  <div class="pb" id="pb"></div>
+</aside>
+</main>
+<div class="plan" id="plan" hidden></div>
+<div class="plan" id="vid" hidden></div>
+<div class="recbar" id="recbar" hidden><span class="rdot"></span>Snimam <b id="recT">0:00</b><button id="rStop">Zaustavi</button></div>
+<audio id="au" preload="auto" playsinline></audio>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const KEY='folklor-koreo-v1';
+const METERS={'2/4':[1,1],'3/4':[1,1,1],'4/4':[1,1,1,1],'5/8 (2+3)':[2,3],'7/8 (3+2+2)':[3,2,2],'7/8 (2+2+3)':[2,2,3],'9/8 (2+2+2+3)':[2,2,2,3],'11/16 (2+2+3+2+2)':[2,2,3,2,2]};
+const AGES={najmladji:{l:'Najmlađi (4–5 god.)',s:'Najmlađi',sp:1,st:.25,n:2,tr:2},mladji:{l:'Mlađi (6–9 god.)',s:'Mlađi',sp:.95,st:.35,n:2,tr:2},srednji:{l:'Srednji (10–14 god.)',s:'Srednji',sp:.8,st:.45,n:3,tr:1},stariji:{l:'Stariji (15–18 god.)',s:'Stariji',sp:.72,st:.55,n:3,tr:1},odrasli:{l:'Odrasli',s:'Odrasli',sp:.7,st:.6,n:4,tr:1}};
+const AORD=Object.keys(AGES);
+const COLORS=['#2f5bd3','#c8102e','#0f8a5f','#d98a00','#7a3fb0','#0e8fa3','#e4572e','#5c6b73','#b5179e','#6a994e'];
+const FACES=[['auto','Automatski'],['publika','Ka publici'],['centar','Ka centru'],['van','Od centra'],['kretanje','U smjeru kretanja'],['nazad','Leđima publici']];
+const FC=Object.fromEntries(FACES);
+const GRS=[['mz','Dječaci i djevojčice odvojeno'],['1','Jedna mješovita grupa'],['2','Dvije mješovite grupe'],['3','Tri mješovite grupe']];
+const LINKS=[['','Vlastito središte'],...Array.from({length:9},(_,i)=>[String(i+1),'Zajedničko središte '+(i+1)])];
+const MOVES=[['stoji','Na mjestu'],['kolo-d','Kolo desno ↺'],['kolo-l','Kolo lijevo ↻'],['kolo-dl','Kolo desno pa lijevo'],['desno','Pomak desno'],['lijevo','Pomak lijevo'],['naprijed','Naprijed (ka publici)'],['nazad','Nazad'],['njihanje','Desno–lijevo (njihanje)'],['nap-naz','Naprijed–nazad'],['sirenje','Širenje i skupljanje']];
+const MV=Object.fromEntries(MOVES);
+const STEPS=[
+ ['hod','Hod (šetnja)','D L','Običan korak naprijed ili u smjeru kola.'],
+ ['prin-d','Prinoženje desno','D prin','Desna u stranu, lijeva se prinese uz desnu.'],
+ ['prin-l','Prinoženje lijevo','L prin','Lijeva u stranu, desna se prinese uz lijevu.'],
+ ['tro-d','Trokorak desno','D L D –','Tri koraka (desna, lijeva, desna) i zastanak.'],
+ ['tro-l','Trokorak lijevo','L D L –','Tri koraka (lijeva, desna, lijeva) i zastanak.'],
+ ['posk-d','Poskok na desnoj','D posk','Korak desnom, pa mali poskok na istoj nozi.'],
+ ['posk-l','Poskok na lijevoj','L posk','Korak lijevom, pa mali poskok na istoj nozi.'],
+ ['posk-dl','Poskoci naizmjenično','D posk L posk','Korak-poskok desnom, pa lijevom.'],
+ ['posk-2','Dvostruki poskok','D posk posk –','Korak pa dva poskoka na istoj nozi.'],
+ ['skok','Skok sunožno','skok –','Odraz i doskok na obje noge.'],
+ ['ukr','Ukrsni korak','D L-isp D L-iza','Desna u stranu, lijeva ukršteno ispred, desna u stranu, lijeva ukršteno iza.'],
+ ['dodir','Dodir prstima','D dodir L dodir','Korak pa dodir prstima slobodne noge ispred, bez prenosa težine.'],
+ ['peta','Dodir petom','D peta L peta','Korak pa dodir petom slobodne noge ispred.'],
+ ['lup','Udarac nogom','D lup L lup','Korak pa udarac cijelim stopalom bez prenosa težine.'],
+ ['drm','Drmež','D drm drm L drm drm','Sitni brzi pokreti u mjestu uz treperenje tijela.'],
+ ['klec','Klecanje','D klec L klec','Korak pa lagano savijanje koljena.'],
+ ['njih','Njihanje u mjestu','D↔ L↔','Prenos težine s noge na nogu bez pomjeranja.'],
+ ['okret','Okret','okret – – –','Okret oko sebe.'],
+ ['cuc','Čučanj','čučanj – ustani –','Spuštanje u čučanj i ustajanje.'],
+ ['plj','Pljesak','plj –','Pljesak rukama.'],
+ ['stop','Zastanak','– –','Stoji u mjestu.'],
+ ['naklon','Naklon','naklon – – –','Naklon publici.']
+].map(([id,n,t,o])=>({id,n,t,o}));
+const KOMB=[
+ ['k1','Tri naprijed, jedan nazad',[['hod',3],['prin-l',1]]],
+ ['k2','Trokoraci desno i lijevo',[['tro-d',1],['tro-l',1]]],
+ ['k3','Poskočica',[['posk-dl',2],['skok',1],['stop',1]]],
+ ['k4','Ukrsno kolo',[['ukr',2],['tro-l',1]]],
+ ['k5','Trokorak s udarcem',[['tro-d',1],['lup',1]]],
+ ['k6','Hod i drmež',[['hod',2],['drm',2]]],
+ ['k7','Poskoci s okretom',[['posk-dl',2],['okret',1]]],
+ ['k8','Dodiri u kolu',[['dodir',2],['tro-d',1]]],
+ ['k9','Najmlađi: hod i pljesak',[['hod',2],['plj',2]]],
+ ['k10','Najmlađi: poskoci i stop',[['posk-d',2],['stop',1]]],
+ ['k11','Završnica s naklonom',[['stop',1],['naklon',1]]]
+].map(([id,n,q])=>({id,n,s:q.map(([i,x])=>({id:i,x}))}));
+const LKEY='folklor-lib-v1',PKEY='folklor-koreo-lista';
+let LIB={steps:[],forms:[],komb:[]};try{const l=JSON.parse(localStorage.getItem(LKEY));if(l)LIB={steps:l.steps||[],forms:l.forms||[],komb:l.komb||[]}}catch(e){}
+const saveLib=()=>{try{localStorage.setItem(LKEY,JSON.stringify(LIB))}catch(e){}};
+const allSteps=()=>[...STEPS,...LIB.steps],stepBy=id=>allSteps().find(x=>x.id===id),allKomb=()=>[...KOMB,...LIB.komb];
+function mergeLib(l){if(!l)return;['steps','forms','komb'].forEach(k=>(l[k]||[]).forEach(x=>{if(x&&x.id&&!LIB[k].some(y=>y.id===x.id))LIB[k].push(x)}));saveLib()}
+function figTokens(f){if(f.seq&&f.seq.length){const o=[];f.seq.forEach(q=>{const st=stepBy(q.id);if(!st)return;const t=String(st.t).trim().split(/\s+/);for(let r=0;r<(q.x||1);r++)t.forEach(x=>o.push([x,st.n]))});if(o.length)return o}return String(f.steps||'').trim().split(/\s+/).filter(Boolean).map(x=>[x,''])}
+const seqText=f=>(f.seq||[]).map(q=>{const st=stepBy(q.id);return st?st.n+(q.x>1?' ×'+q.x:''):''}).filter(Boolean).join(', ');
+function syncSteps(f){f.steps=figTokens(f).map(x=>x[0]).join(' ')}
+function resample(pts,n){const m=pts.length;return Array.from({length:n},(_,i)=>{const t=n>1?i*(m-1)/(n-1):0,a=Math.floor(t),b=Math.min(m-1,a+1),k=t-a;return[pts[a][0]+(pts[b][0]-pts[a][0])*k,pts[a][1]+(pts[b][1]-pts[a][1])*k]})}
+const FORMS=[['kolo','Kolo'],['polukrug','Polukrug'],['linija','Linija'],['dvije-linije','Dvije linije'],['kolona','Kolona'],['dvije-kolone','Dvije kolone'],['parovi','Parovi u krugu'],['v','Klin (V)'],['dijagonala','Dijagonala'],['sah','Šah raspored'],['spirala','Puž']];
+const DEF={rows:[{age:'srednji',boys:10,girls:6,gr:'mz'}],bpm:120,meter:'2/4',dur:2.5,w:12,h:8};
+const ALLROWS=[{age:'najmladji',boys:4,girls:4,gr:'1'},{age:'mladji',boys:5,girls:5,gr:'1'},{age:'srednji',boys:6,girls:6,gr:'mz'},{age:'stariji',boys:6,girls:6,gr:'mz'},{age:'odrasli',boys:6,girls:6,gr:'mz'}];
+let genRows=null,editPhase='start',delAsk=null,DL=null,rec=null,vidBlob=null,vidExt='mp4',srcNode=null,recDest=null;
+
+let P=null,selFig=0,sel=new Set(),view='edit',tab='fig',curBar=0,playing=false,metro=true,speed=1,ppb=16,multi=false,snap=false;
+let fopt={ord:'alt',sp:.8,perG:false},undoS=[],redoS=[],peaks=null,hasAudio=false,ac=null,genAsk=false,taps=[];
+const au=$('#au'),svg=$('#stage');
+
+/* ---------- vrijeme ---------- */
+const mw=()=>METERS[P.meter]||[1,1];
+const nb=()=>mw().length;
+const barDur=()=>mw().reduce((a,b)=>a+b,0)*60/P.bpm;
+const figStart=i=>{let s=0;for(let k=0;k<i;k++)s+=P.figs[k].bars;return s};
+const total=()=>P.figs.reduce((a,f)=>a+f.bars,0);
+function figAt(bar){let b=Math.max(0,bar),s=0,i=0;for(;i<P.figs.length;i++){const L=P.figs[i].bars;if(b<s+L||i===P.figs.length-1)break;s+=L}return{i,s,loc:Math.min(b-s,P.figs[i].bars)}}
+function beatInfo(bar){const w=mw(),sum=w.reduce((a,b)=>a+b,0),B=Math.floor(bar);let fr=(bar-B)*sum,k=0;while(k<w.length-1&&fr>=w[k]){fr-=w[k];k++}return{B,k,idx:B*w.length+k}}
+const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+
+/* ---------- geometrija ---------- */
+const clampP=p=>[Math.min(P.w-.25,Math.max(.25,p[0])),Math.min(P.h-.25,Math.max(.25,p[1]))];
+const tri=(x,per)=>{const p=((x%per)+per)%per/per;return p<.5?2*p:2-2*p};
+const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+function centroid(pos,ids){let x=0,y=0,n=0;for(const id of ids){const p=pos[id];if(p){x+=p[0];y+=p[1];n++}}return n?[x/n,y/n]:[P.w/2,P.h/2]}
+function shape(t,n,sp){
+  if(String(t).startsWith('my:')){const F=LIB.forms.find(x=>x.id===t.slice(3));if(F&&F.pts.length&&n)return resample(F.pts,n);t='kolo'}
+  const o=[],PI=Math.PI;if(!n)return o;
+  for(let i=0;i<n;i++){
+    if(t==='kolo'){const r=Math.max(.6,n*sp/(2*PI)),a=PI/2+2*PI*i/n;o.push([r*Math.cos(a),r*Math.sin(a)])}
+    else if(t==='polukrug'){const r=Math.max(.9,(n-1)*sp/PI),a=PI+PI*(n>1?i/(n-1):.5);o.push([r*Math.cos(a),r*Math.sin(a)])}
+    else if(t==='linija')o.push([(i-(n-1)/2)*sp,0]);
+    else if(t==='dvije-linije'){const a=Math.ceil(n/2),back=i<a,j=back?i:i-a,m=back?a:n-a;o.push([(j-(m-1)/2)*sp+(back?0:sp*.25),back?-sp*.75:sp*.75])}
+    else if(t==='kolona')o.push([0,(i-(n-1)/2)*sp]);
+    else if(t==='dvije-kolone'){const rows=Math.ceil(n/2);o.push([(i%2?1:-1)*sp*.8,(Math.floor(i/2)-(rows-1)/2)*sp])}
+    else if(t==='parovi'){const k=Math.ceil(n/2),R=Math.max(.9,k*sp*1.5/(2*PI)),a=PI/2+2*PI*Math.floor(i/2)/k,s=(i%2?1:-1)*.27;o.push([R*Math.cos(a)-Math.sin(a)*s,R*Math.sin(a)+Math.cos(a)*s])}
+    else if(t==='v'){const k=Math.ceil(i/2),sd=i%2?-1:1;o.push([sd*k*sp*.75,-k*sp*.65])}
+    else if(t==='dijagonala'){const q=(i-(n-1)/2)*sp*.72;o.push([q,q])}
+    else if(t==='sah'){const c=Math.max(1,Math.round(Math.sqrt(n*1.8))),rows=Math.ceil(n/c),r=Math.floor(i/c),k=i%c;o.push([(k-(c-1)/2)*sp*1.15+(r%2?sp*.29:-sp*.29),(r-(rows-1)/2)*sp*1.1])}
+    else if(t==='spirala'){let th=0,r=.35;for(let q=0;q<i;q++){th+=sp/Math.max(r,.35);r=.35+sp*.22*th}o.push([r*Math.cos(th),r*Math.sin(th)])}
+  }
+  const mx=o.reduce((a,p)=>a+p[0],0)/n,my=o.reduce((a,p)=>a+p[1],0)/n;
+  return o.map(p=>[p[0]-mx,p[1]-my]);
+}
+function orderIds(ids,mode){
+  const dm=dmap(),ds=ids.map(id=>dm[id]).filter(Boolean),M=ds.filter(d=>d.sex==='M'),Z=ds.filter(d=>d.sex!=='M');
+  if(mode==='mz')return[...M,...Z].map(d=>d.id);
+  if(mode==='zm')return[...Z,...M].map(d=>d.id);
+  if(mode==='alt'){const k=[...M.map((d,i)=>[(i+.5)/M.length,d]),...Z.map((d,i)=>[(i+.5)/Z.length+1e-6,d])];k.sort((a,b)=>a[0]-b[0]);return k.map(x=>x[1].id)}
+  return ds.map(d=>d.id);
+}
+const dmap=()=>Object.fromEntries(P.dancers.map(d=>[d.id,d]));
+const gmap=()=>Object.fromEntries(P.groups.map(g=>[g.id,g]));
+function arrange(pos,ids,type,o){
+  let chunks=[ids];
+  if(o.perG){const dm=dmap();chunks=P.groups.map(g=>ids.filter(id=>dm[id]&&dm[id].g===g.id)).filter(c=>c.length)}
+  const k=chunks.length,c0=o.c||centroid(pos,ids);
+  chunks.forEach((ch,j)=>{const cx=k>1?P.w*(j+1)/(k+1):c0[0],cy=c0[1],list=orderIds(ch,o.ord),pts=shape(type,list.length,o.sp);
+    list.forEach((id,i)=>pos[id]=clampP([cx+pts[i][0],cy+pts[i][1]]))});
+}
+function targets(f){
+  const all=P.dancers.map(d=>d.id);
+  if(f.mode==='groups'){const ts=P.groups.map(g=>({key:g.id,g,m:f.moves[g.id],ids:P.dancers.filter(d=>d.g===g.id).map(d=>d.id)}));
+    ts.forEach(t=>{const L=t.m&&t.m.link;t.piv=L?ts.filter(u=>u.m&&u.m.link===L).flatMap(u=>u.ids):t.ids;t.pk=L?'L'+L:t.key});return ts}
+  return[{key:'all',pk:'all',m:f.moves.all,ids:all,piv:all}];
+}
+function applyMove(f,lb){
+  const out={};for(const d of P.dancers){const p=f.pos[d.id]||[P.w/2,P.h-.4];out[d.id]=[p[0],p[1],Math.PI/2]}
+  if(f.end){const i=P.figs.indexOf(f),Lm=Math.max(.001,f.bars-(i>0?effT(i):0)),k=ease(Math.min(1,Math.max(0,lb/Lm)));
+    const c0=centroid(f.pos,Object.keys(f.pos)),c1=centroid(f.end,Object.keys(f.end)),cc=[c0[0]+(c1[0]-c0[0])*k,c0[1]+(c1[1]-c0[1])*k],fm=f.mode==='all'?(f.moves.all||{}):null;
+    for(const d of P.dancers){const a=f.pos[d.id];if(!a)continue;const b=f.end[d.id]||a,x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k,m=fm||f.moves[d.g]||{},face=m.face&&m.face!=='auto'?m.face:'publika';let ang=Math.PI/2;
+      if(face==='nazad')ang=-Math.PI/2;else if(face==='centar'||face==='van'){ang=Math.atan2(cc[1]-y,cc[0]-x);if(face==='van')ang+=Math.PI}
+      else if(face==='kretanje'&&Math.hypot(b[0]-a[0],b[1]-a[1])>.05)ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      out[d.id]=[x,y,ang]}
+    return out}
+  const steps=Math.max(0,lb)*nb(),side=P.persp==='plesac'?-1:1;
+  for(const t of targets(f)){
+    const m=t.m||{t:'stoji'};if(!t.ids.length)continue;
+    const sl=m.sl||f.sl||.45,c=centroid(f.pos,t.piv),n=Math.max(1,m.n||4),amp=n*sl,d=steps*sl,tr=tri(steps,2*n),mx=m.max??2;
+    let R=0,cnt=0;for(const id of t.piv){const p=f.pos[id];if(p){R+=Math.hypot(p[0]-c[0],p[1]-c[1]);cnt++}}R=Math.max(.5,cnt?R/cnt:1);
+    let ang=0,dx=0,dy=0,sc=1;
+    switch(m.t){
+      case 'kolo-d':ang=-d/R;break;case 'kolo-l':ang=d/R;break;case 'kolo-dl':ang=-(amp*tr)/R;break;
+      case 'desno':dx=side*Math.min(d,mx);break;case 'lijevo':dx=-side*Math.min(d,mx);break;
+      case 'naprijed':dy=Math.min(d,mx);break;case 'nazad':dy=-Math.min(d,mx);break;
+      case 'njihanje':dx=side*amp*tr;break;case 'nap-naz':dy=amp*tr;break;case 'sirenje':sc=1+.4*tr;break;
+    }
+    const face=m.face&&m.face!=='auto'?m.face:((m.t||'').startsWith('kolo')?'centar':'publika');
+    const cs=Math.cos(ang),sn=Math.sin(ang),c2=[c[0]+dx,c[1]+dy];
+    for(const id of t.ids){const p=f.pos[id];if(!p)continue;const vx0=(p[0]-c[0])*sc,vy0=(p[1]-c[1])*sc;
+      const np=clampP([c[0]+vx0*cs-vy0*sn+dx,c[1]+vx0*sn+vy0*cs+dy]);let a=Math.PI/2;
+      if(face==='nazad')a=-Math.PI/2;
+      else if(face==='centar'||face==='van'){const vx=c2[0]-np[0],vy=c2[1]-np[1];if(Math.hypot(vx,vy)>.05)a=Math.atan2(vy,vx);if(face==='van')a+=Math.PI}
+      else if(face==='kretanje'){const vx=np[0]-c2[0],vy=np[1]-c2[1];
+        if(m.t==='kolo-d'||m.t==='kolo-dl')a=Math.atan2(-vx,vy);else if(m.t==='kolo-l')a=Math.atan2(vx,-vy);
+        else if(m.t==='desno')a=side>0?0:Math.PI;else if(m.t==='lijevo')a=side>0?Math.PI:0;else if(m.t==='nazad')a=-Math.PI/2}
+      out[id]=[np[0],np[1],a]}
+  }
+  return out;
+}
+const effT=i=>i?Math.min(P.figs[i].trans||0,P.figs[i].bars):0;
+const endPos=i=>applyMove(P.figs[i],P.figs[i].bars-effT(i));
+const angL=(a,b,k)=>{a=a??Math.PI/2;b=b??Math.PI/2;const d=((b-a)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;return a+d*k};
+function positionsAt(bar){
+  if(!P.figs.length)return{};
+  const{i,loc}=figAt(bar),f=P.figs[i],T=effT(i);
+  if(i&&loc<T){const a=endPos(i-1),b=applyMove(f,0),k=ease(loc/T),o={};for(const d of P.dancers){const p=a[d.id]||b[d.id],q=b[d.id]||p;if(p&&q)o[d.id]=[p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k,angL(p[2],q[2],Math.min(1,k*1.6))]}return o}
+  return applyMove(f,loc-T);
+}
+
+/* ---------- nacrt (generator) ---------- */
+function rowsOf(g){g=g||DEF;return g.rows?JSON.parse(JSON.stringify(g.rows)):[{age:AGES[g.age]?g.age:'srednji',boys:g.boys??10,girls:g.girls??6,gr:g.mode==='mjesovito'?String(Math.min(3,g.groups||1)):'mz'}]}
+function makeRow(r,multi){
+  const A=AGES[r.age]||AGES.srednji,M=[],Z=[],num=sx=>Math.max(0,...P.dancers.filter(d=>d.sex===sx).map(d=>parseInt(String(d.lab).slice(1))||0));
+  let mc=num('M'),zc=num('Z');
+  for(let i=0;i<r.boys;i++){mc++;M.push({id:uid(),sex:'M',name:'Dječak '+mc,lab:'M'+mc})}
+  for(let i=0;i<r.girls;i++){zc++;Z.push({id:uid(),sex:'Z',name:'Djevojčica '+zc,lab:'Ž'+zc})}
+  P.dancers.push(...M,...Z);
+  const gs=[],mk=nm=>{const g={id:uid(),name:nm,color:COLORS[P.groups.length%COLORS.length],age:r.age};P.groups.push(g);gs.push(g);return g};
+  if(r.gr==='mz'&&M.length&&Z.length){const a=mk(multi?A.s+' – dječaci':'Dječaci'),b=mk(multi?A.s+' – djevojčice':'Djevojčice');M.forEach(d=>d.g=a.id);Z.forEach(d=>d.g=b.id)}
+  else{const G=Math.max(1,Math.min(3,+r.gr||1)),g2=[];for(let k=0;k<G;k++)g2.push(mk(multi?A.s+(G>1?' '+(k+1):''):'Grupa '+(k+1)));
+    const dm=dmap();orderIds([...M,...Z].map(d=>d.id),'alt').forEach((id,i)=>dm[id].g=g2[i%G].id)}
+  return{A,age:r.age,ids:[...M,...Z].map(d=>d.id),gs};
+}
+function cleanRows(rows){return(rows||[]).map(r=>({age:AGES[r.age]?r.age:'srednji',boys:Math.max(0,r.boys|0),girls:Math.max(0,r.girls|0),gr:r.gr||'1'})).filter(r=>r.boys+r.girls>0)}
+function generate(o){
+  const rows=cleanRows(o.rows);if(!rows.length)rows.push({age:'srednji',boys:1,girls:0,gr:'1'});
+  rows.sort((a,b)=>AORD.indexOf(a.age)-AORD.indexOf(b.age));
+  const q={pid:P&&P.pid||uid(),name:P&&P.name||'Nova koreografija',w:+o.w||12,h:+o.h||8,bpm:+o.bpm||120,meter:o.meter,offset:P?P.offset||0:0,persp:P?P.persp||'plesac':'plesac',link:P?P.link||'':'',labels:P?P.labels||'oznake':'oznake',song:P?P.song:undefined,gen:{...o,rows},dancers:[],groups:[],figs:[]};
+  P=q;const multi=rows.length>1,R=rows.map((r,i)=>({...makeRow(r,multi),link:String(Math.min(9,i+1))}));
+  const st=Array.from({length:mw().length},(_,i)=>i%2?'L':'D').join(' '),ids=q.dancers.map(d=>d.id),W_=q.w,H_=q.h;
+  const slAvg=+(R.reduce((a,r)=>a+r.A.st,0)/R.length).toFixed(2),trM=Math.max(...R.map(r=>r.A.tr));
+  let specs;
+  if(!multi){
+    const A=R[0].A,age=R[0].age,G=q.groups.length,big=ids.length*A.sp>W_-1,small=age==='najmladji'||age==='mladji';
+    const hasMZ=q.dancers.some(d=>d.sex==='M')&&q.dancers.some(d=>d.sex!=='M');
+    specs=[
+      {n:'Ulaz',w:1,all:1,place:p=>arrange(p,ids,big?'dvije-linije':'linija',{ord:'mz',sp:A.sp,c:[W_/2,H_*.3]}),mv:()=>({t:'naprijed',max:1.5}),note:'Ulazak na scenu i ravnanje.'},
+      {n:'Veliko kolo – desno',w:2,all:1,place:p=>arrange(p,ids,'kolo',{ord:'alt',sp:A.sp,c:[W_/2,H_/2]}),mv:()=>({t:'kolo-d'})},
+      {n:'Veliko kolo – lijevo',w:2,all:1,place:()=>{},mv:()=>({t:'kolo-l'})},
+      G>1&&{n:'Grupe u svojim kolima',w:2,place:p=>arrange(p,ids,'kolo',{ord:'alt',sp:A.sp,perG:true,c:[W_/2,H_/2]}),mv:(r,ri,gi)=>({t:gi%2?'kolo-l':'kolo-d',link:''})},
+      {n:'Linije – njihanje',w:2,all:1,place:p=>arrange(p,ids,'dvije-linije',{ord:'mz',sp:A.sp,c:[W_/2,H_/2]}),mv:()=>({t:'njihanje',n:A.n}),note:hasMZ?'Dječaci pozadi, djevojčice naprijed.':''},
+      !small&&hasMZ&&{n:'Parovi u krugu',w:2,all:1,place:p=>arrange(p,ids,'parovi',{ord:'alt',sp:A.sp,c:[W_/2,H_/2]}),mv:()=>({t:'kolo-d',face:'kretanje'})},
+      (age==='stariji'||age==='odrasli')&&{n:'Puž',w:2,all:1,place:p=>arrange(p,ids,'spirala',{ord:'alt',sp:A.sp,c:[W_/2,H_/2]}),mv:()=>({t:'kolo-d',face:'kretanje'}),note:'Vođa uvodi puž ka centru.'},
+      {n:'Završnica i naklon',w:1,all:1,place:p=>arrange(p,ids,'polukrug',{ord:'alt',sp:A.sp,c:[W_/2,H_*.45]}),mv:()=>({t:'stoji',face:'publika'}),steps:'naklon',note:'Svi licem ka publici.'}
+    ].filter(Boolean);
+  }else{
+    const n=R.length;
+    const lineRows=p=>R.forEach((r,k)=>{const y=H_*(.8-.6*k/(n-1)),t=r.ids.length*r.A.sp>W_-1?'dvije-linije':'linija',per=t==='linija'?r.ids.length:Math.ceil(r.ids.length/2);
+      arrange(p,r.ids,t,{ord:'mz',sp:Math.min(r.A.sp,(W_-1)/Math.max(1,per)),c:[W_/2,y]})});
+    const dia=r=>Math.max(1.4,r.ids.length*r.A.sp/Math.PI+.8);
+    specs=[
+      {n:'Zajednički ulaz',w:1,place:lineRows,mv:()=>({t:'stoji',face:'publika'}),note:'Svaka uzrasna grupa u svom redu, najmlađi naprijed.'},
+      {n:'Svaka grupa u svom kolu',w:2,place:p=>{const tot=R.reduce((a,r)=>a+dia(r),0),k=Math.min(1,(W_-.4)/tot);let x=.2;R.forEach(r=>{const d=dia(r)*k;arrange(p,r.ids,'kolo',{ord:'alt',sp:r.A.sp*k,c:[x+d/2,H_*.5]});x+=d})},mv:(r,ri)=>({t:ri%2?'kolo-l':'kolo-d'})},
+      ...R.map((r,j)=>({n:'Nastup: '+r.A.l,w:2,place:p=>{const oth=R.filter((_,k)=>k!==j).flatMap(x=>x.ids);arrange(p,r.ids,'kolo',{ord:'alt',sp:r.A.sp,c:[W_/2,H_*.58]});
+        if(oth.length){const rad=Math.min(W_*.46,H_*.7),Cy=H_*.42+2*rad/Math.PI,h2=Math.ceil(oth.length/2),arcs=oth.length>26?[[oth.slice(0,h2),rad*.8],[oth.slice(h2),rad]]:[[oth,rad]];arcs.forEach(([l,r])=>arrange(p,l,'polukrug',{ord:'kako',sp:r*Math.PI/Math.max(1,l.length-1),c:[W_/2,Cy-2*r/Math.PI]}))}},
+        mv:(x,ri)=>ri===j?{t:j%2?'kolo-dl':'kolo-d'}:{t:'stoji',face:'centar'},note:'Ostale grupe stoje u polukrugu i prate ritam pljeskom.'})),
+      {n:'Zajedničko kolo u krugovima',w:2,place:p=>{let pr=0;const lim=Math.min(W_,H_)/2-.3;R.forEach(r=>{let rr=Math.min(lim,Math.max(r.ids.length*r.A.sp/(2*Math.PI),pr+.85,.6));arrange(p,r.ids,'kolo',{ord:'alt',sp:rr*2*Math.PI/r.ids.length,c:[W_/2,H_/2]});pr=rr})},mv:(r,ri)=>({t:ri%2?'kolo-l':'kolo-d'}),note:'Najmlađi u sredini, stariji u vanjskim krugovima.'},
+      {n:'Završnica i naklon',w:1,place:lineRows,mv:()=>({t:'stoji',face:'publika'}),steps:'naklon',note:'Svi licem ka publici.'}
+    ];
+  }
+  const tot=Math.max(16,Math.round(o.dur*60/barDur())),W=specs.reduce((a,s)=>a+s.w,0);
+  let prev=null;
+  specs.forEach(s=>{
+    const pos=prev?{...prev}:{},f={id:uid(),name:s.n,bars:Math.max(4,Math.round(tot*s.w/W/4)*4),trans:prev?trM:0,sl:slAvg,steps:s.steps||st,notes:s.note||'',mode:s.all?'all':'groups',moves:{},pos};
+    s.place(pos);
+    if(s.all)f.moves.all={n:R[0].A.n,max:2,...s.mv(R[0],0,0)};
+    else R.forEach((r,ri)=>r.gs.forEach(g=>f.moves[g.id]={n:r.A.n,max:1.5,sl:r.A.st,link:r.link,...s.mv(r,ri,q.groups.indexOf(g))}));
+    q.figs.push(f);prev=pos;
+  });
+  fopt.sp=R[0].A.sp;selFig=0;sel.clear();curBar=0;
+  return q;
+}
+function addRow(r){
+  r=cleanRows([r])[0];if(!r)return;
+  const used=Math.max(0,...P.figs.flatMap(f=>Object.values(f.moves).map(m=>+(m&&m.link)||0)));
+  P.figs.forEach(f=>{if(f.mode==='all'){const m=f.moves.all||{t:'stoji'};P.groups.forEach(g=>f.moves[g.id]={...m,link:String(used+1)});f.mode='groups'}});
+  const L=String(Math.min(9,used+2)),x=makeRow(r,true);
+  P.figs.forEach(f=>{arrange(f.pos,x.ids,'linija',{ord:'mz',sp:Math.min(x.A.sp,(P.w-1)/x.ids.length),c:[P.w/2,P.h-.45]});if(f.end)x.ids.forEach(id=>f.end[id]=[...f.pos[id]]);
+    x.gs.forEach(g=>f.moves[g.id]={t:'stoji',face:'publika',n:x.A.n,max:1.5,sl:x.A.st,link:L})});
+  P.gen=P.gen||{};P.gen.rows=[...rowsOf(P.gen),r];
+}
+
+/* ---------- pohrana / undo ---------- */
+let svT=0;
+function lista(){try{return JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){return{}}}
+function saveNow(){clearTimeout(svT);try{localStorage.setItem(KEY,JSON.stringify(P));const L=lista();L[P.pid]={name:P.name,upd:Date.now(),data:P};localStorage.setItem(PKEY,JSON.stringify(L))}catch(e){}}
+function save(){clearTimeout(svT);svT=setTimeout(saveNow,250)}
+function newProject(){const old=P;P=null;const q=generate({...DEF,rows:rowsOf(DEF)});q.pid=uid();q.name='Nova koreografija';if(old){q.offset=old.offset;q.song=old.song;q.bpm=old.bpm;q.meter=old.meter}P=old;return q}
+function openProject(d){if(playing)pause();P=d;if(!P.pid)P.pid=uid();undoS=[];redoS=[];selFig=0;sel.clear();editPhase='start';curBar=0;delAsk=null;genRows=null;fix();saveNow();renderAll()}
+const fname=ext=>((P.name||'').replace(/[^\p{L}\p{N} _-]/gu,'').replace(/\s+/g,' ').trim().slice(0,60)||'koreografija')+'.'+ext;
+const MIME={json:'application/json',txt:'text/plain;charset=utf-8',mp4:'video/mp4',webm:'video/webm'};
+function saveFile(name,data,el,mode){const m=t=>{if(el)el.textContent=t};
+  const ext=name.split('.').pop(),blob=data instanceof Blob?data:new Blob([data],{type:MIME[ext]||'application/octet-stream'});
+  if(mode!=='dl'){try{const file=new File([blob],name,{type:blob.type||MIME[ext]});if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).then(()=>m('Gotovo.'),e=>m(e&&e.name==='AbortError'?'Otkazano.':'Dijeljenje nije uspjelo — probaj „Preuzmi“.'));return}}catch(e){}}
+  try{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);m('Preuzeto: '+name+'. Na iPhoneu ga nađeš u aplikaciji Fajlovi → Preuzimanja.')}catch(e){m('Preuzimanje nije uspjelo.')}}
+function pushU(){undoS.push(JSON.stringify(P));if(undoS.length>60)undoS.shift();redoS=[]}
+function undo(){if(!undoS.length)return;redoS.push(JSON.stringify(P));P=JSON.parse(undoS.pop());fix();renderAll();save()}
+function redo(){if(!redoS.length)return;undoS.push(JSON.stringify(P));P=JSON.parse(redoS.pop());fix();renderAll();save()}
+function fix(){selFig=Math.min(selFig,P.figs.length-1);const ids=new Set(P.dancers.map(d=>d.id));sel=new Set([...sel].filter(i=>ids.has(i)))}
+function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('folklor-koreo',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function idbPut(k,v){try{const db=await idb();db.transaction('a','readwrite').objectStore('a').put(v,k)}catch(e){}}
+async function idbGet(k){try{const db=await idb();return await new Promise(r=>{const q=db.transaction('a').objectStore('a').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch(e){return null}}
+
+/* ---------- crtanje pozornice ---------- */
+let box=null;
+function arrowFor(t,pos,f){
+  const m=t.m;if(!m||m.t==='stoji'||!t.ids.length)return'';
+  const c=centroid(pos,t.piv),col='#ffd166',side=P.persp==='plesac'?-1:1;
+  let R=0;t.piv.forEach(id=>{const p=pos[id];if(p)R+=Math.hypot(p[0]-c[0],p[1]-c[1])});R=R/t.piv.length+.45;
+  const ly=(m.t||'').startsWith('kolo')?c[1]+R+.42:c[1]+.82,lab=`<text x="${c[0]}" y="${Math.min(P.h-.08,ly)}" font-size=".22" fill="${col}" text-anchor="middle" paint-order="stroke" stroke="#262226" stroke-width=".08">${esc(MV[m.t]||'')}</text>`;
+  const L=(x1,y1,x2,y2,both)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width=".07" marker-end="url(#ah)" ${both?'marker-start="url(#ah)"':''}/>`;
+  if(m.t.startsWith('kolo')){
+    const a0=Math.PI/2+.55,a1=Math.PI/2-.55,P0=[c[0]+R*Math.cos(a0),c[1]+R*Math.sin(a0)],P1=[c[0]+R*Math.cos(a1),c[1]+R*Math.sin(a1)];
+    const fw=m.t!=='kolo-l',[s,e]=fw?[P0,P1]:[P1,P0];
+    return `<path d="M${s[0]} ${s[1]}A${R} ${R} 0 0 ${fw?0:1} ${e[0]} ${e[1]}" fill="none" stroke="${col}" stroke-width=".07" marker-end="url(#ah)" ${m.t==='kolo-dl'?'marker-start="url(#ah)"':''}/>`+lab;
+  }
+  const y=c[1]+.45;
+  if(m.t==='desno')return L(c[0],y,c[0]+side*1.2,y)+lab;
+  if(m.t==='lijevo')return L(c[0],y,c[0]-side*1.2,y)+lab;
+  if(m.t==='naprijed')return L(c[0],c[1]+.3,c[0],c[1]+1.3)+lab;
+  if(m.t==='nazad')return L(c[0],c[1]-.3,c[0],c[1]-1.3)+lab;
+  if(m.t==='njihanje')return L(c[0]-.8,y,c[0]+.8,y,1)+lab;
+  if(m.t==='nap-naz')return L(c[0]+.4,c[1]-.6,c[0]+.4,c[1]+.6,1)+lab;
+  if(m.t==='sirenje')return L(c[0]-.3,y,c[0]-1.1,y)+L(c[0]+.3,y,c[0]+1.1,y)+lab;
+  return '';
+}
+const defName=d=>/^(Dječak|Djevojčica) \d+$/.test(d.name||'');
+function tokLab(d){const L=P.labels||'oznake';if(L==='oznake'||defName(d))return d.lab;const w=(d.name||'').trim().split(/\s+/).filter(Boolean);return((w[0]||'')[0]||'')+((w[1]||'')[0]||'')||d.lab}
+function stageSVG(pos,o){
+  const W=P.w,H=P.h,f=o.f;
+  let s=`<defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffd166"/></marker></defs>`;
+  s+=`<rect x="0" y="0" width="${W}" height="${H}" rx=".12" fill="#262226"/>`;
+  for(let x=1;x<W;x++)s+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#fff" stroke-opacity="${x===W/2?.22:.06}" stroke-width=".02"/>`;
+  for(let y=1;y<H;y++)s+=`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#fff" stroke-opacity="${y===H/2?.22:.06}" stroke-width=".02"/>`;
+  s+=`<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#c8102e" stroke-width=".09"/><text x="${W/2}" y="${H+.62}" font-size=".32" fill="#9a949c" text-anchor="middle">Publika</text>`;
+  if(!o.mini)s+=`<text x=".15" y="${H+.62}" font-size=".24" fill="#6f6a72">${W} × ${H} m</text>`;
+  if(o.guides){
+    {const g=o.ghost!==undefined?o.ghost:(o.fi>0&&!o.mini?endPos(o.fi-1):null);if(g)for(const d of P.dancers){const a=g[d.id],b=pos[d.id];if(!a||!b)continue;
+      s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-opacity=".22" stroke-width=".03" stroke-dasharray=".1 .08"/><circle cx="${a[0]}" cy="${a[1]}" r=".13" fill="#fff" fill-opacity=".14"/>`}}
+    if(!o.noArrows){const done=new Set();for(const t of targets(f)){if(done.has(t.pk))continue;done.add(t.pk);s+=arrowFor(t,pos,f)}}
+  }
+  const gm=gmap(),names=(P.labels||'oznake')==='imena';
+  for(const d of P.dancers){const p=pos[d.id];if(!p)continue;const c=(gm[d.g]||{}).color||'#888',on=o.sel&&sel.has(d.id),a=p[2]??Math.PI/2,l=tokLab(d);
+    if(on)s+=`<circle cx="${p[0]}" cy="${p[1]}" r=".36" fill="none" stroke="#fff" stroke-width=".06"/>`;
+    const ca=Math.cos(a),sa=Math.sin(a);
+    s+=`<path d="M${p[0]+ca*.4} ${p[1]+sa*.4}L${p[0]+ca*.24-sa*.12} ${p[1]+sa*.24+ca*.12}L${p[0]+ca*.24+sa*.12} ${p[1]+sa*.24-ca*.12}z" fill="#fff" fill-opacity=".9"/>`;
+    s+=d.sex==='M'?`<rect x="${p[0]-.23}" y="${p[1]-.23}" width=".46" height=".46" rx=".09" fill="${c}" stroke="#000" stroke-opacity=".35" stroke-width=".03"/>`:`<circle cx="${p[0]}" cy="${p[1]}" r=".24" fill="${c}" stroke="#000" stroke-opacity=".35" stroke-width=".03"/>`;
+    s+=`<text x="${p[0]}" y="${p[1]+.065}" font-size="${l.length>2?.16:.19}" fill="#fff" text-anchor="middle">${esc(l)}</text>`;
+    if(names&&!defName(d)&&!o.mini)s+=`<text x="${p[0]}" y="${p[1]+(sa<-.5?.5:-.33)}" font-size=".16" fill="#e8e4ea" text-anchor="middle">${esc((d.name||'').trim().split(/\s+/)[0].slice(0,10))}</text>`}
+  return s;
+}
+function actPos(){const f=P.figs[selFig];return editPhase==='end'&&f.end?f.end:f.pos}
+function setPhase(p){const f=P.figs[selFig];if(p==='end'&&!f.end){pushU();const e2=applyMove(f,f.bars-effT(selFig));f.end=Object.fromEntries(Object.entries(e2).map(([k,v])=>[k,[v[0],v[1]]]));save();renderTL()}editPhase=p;renderStage();renderPanel()}
+function renderStage(){
+  const edit=view==='edit',f=P.figs[selFig],endP=edit&&editPhase==='end'&&!!f.end;
+  const pos=edit?applyMove(f,endP?f.bars-effT(selFig):0):positionsAt(curBar);
+  svg.setAttribute('viewBox',`-0.4 -0.4 ${P.w+.8} ${P.h+1.15}`);
+  let s=stageSVG(pos,{f,fi:selFig,guides:edit,sel:edit,ghost:endP?f.pos:undefined,noArrows:!!f.end});
+  if(box)s+=`<rect x="${Math.min(box.a[0],box.b[0])}" y="${Math.min(box.a[1],box.b[1])}" width="${Math.abs(box.a[0]-box.b[0])}" height="${Math.abs(box.a[1]-box.b[1])}" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-width=".03"/>`;
+  svg.innerHTML=s;
+  const ph=$('#phase');ph.style.display=edit?'':'none';ph.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.p===(endP?'end':'start')));
+  $('#mhint').textContent=!edit?'Simulacija izvođenja · dodirni pozornicu za povratak na uređivanje':endP?`Kraj figure ${selFig+1}: postavi gdje plesači završavaju · svijetli krugovi su početak`:`Početak figure ${selFig+1} „${f.name}“ · povuci plesače ili prevuci po praznom za odabir`;
+}
+function renderLegend(){$('#legend').innerHTML='■ dječak · ● djevojčica · '+P.groups.map(g=>`<span class="dot" style="background:${esc(g.color)}"></span> ${esc(g.name)}`).join(' · ')}
+
+/* ---------- vremenska linija ---------- */
+function audioBars(){return hasAudio&&au.duration?(au.duration-P.offset)/barDur():0}
+function renderTL(){
+  const tb=Math.max(total(),audioBars()),Wd=Math.ceil(tb*ppb)+60,el=$('#tli');
+  let h='<div class="rul">';const stp=ppb<10?8:4;
+  for(let b=0;b<=tb;b+=stp)h+=`<span style="left:${b*ppb}px">${b+1}</span>`;
+  h+=`</div><canvas id="wf"></canvas>`;
+  let s=0;P.figs.forEach((f,i)=>{const T=effT(i),c=(P.groups[i%P.groups.length]||{}).color;
+    h+=`<div class="blk${i===selFig?' on':''}" data-i="${i}" style="left:${s*ppb}px;width:${Math.max(8,f.bars*ppb-2)}px;background:${i%2?'#3a3540':'#17161a'}">${T?`<i style="width:${T*ppb}px"></i>`:''}<b>${i+1}. ${esc(f.name)}</b><small>${f.bars} takt. · ${esc(f.mode==='all'?(MV[(f.moves.all||{}).t]||''):'po grupama')}</small></div>`;s+=f.bars});
+  h+='<div id="ph"></div>';el.innerHTML=h;el.style.width=Wd+'px';drawWave(Wd);upPH();
+}
+function drawWave(Wd){
+  const cv=$('#wf');if(!cv)return;const dpr=Math.min(2,devicePixelRatio||1),w=Math.min(Wd,16000);
+  cv.width=w*dpr;cv.height=34*dpr;cv.style.width=w+'px';
+  if(!peaks)return;const x=cv.getContext('2d');x.scale(dpr,dpr);x.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--mut')||'#888';
+  for(let px=0;px<w;px++){const t=P.offset+(px/ppb)*barDur(),i=Math.floor(t*100);if(i<0||i>=peaks.length)continue;const v=peaks[i]*16;x.fillRect(px,17-v,1,Math.max(1,v*2))}
+}
+function upPH(){const ph=$('#ph');if(ph)ph.style.left=Math.max(0,curBar)*ppb+'px'}
+
+/* ---------- transport ---------- */
+function upT(){
+  const bi=beatInfo(Math.max(0,curBar)),{i,s}=figAt(curBar),f=P.figs[i];
+  if(curBar<0){$('#cnt').textContent='…';$('#pos').textContent='Uvod u muziku';$('#stp').textContent=''}
+  else{const tk=figTokens(f),lb=bi.idx-Math.round(s*nb()),cu=tk.length?tk[((lb%tk.length)+tk.length)%tk.length]:null,idle=view==='edit'&&!playing;
+    $('#cnt').textContent=idle?'–':(cu?cu[0]:bi.k+1);$('#cnt').style.fontSize=!idle&&cu&&cu[0].length>4?'28px':'';$('#stp').textContent=idle||!cu?'':cu[1];
+    $('#pos').textContent=`Takt ${bi.B+1} · doba ${bi.k+1}/${nb()} · ${fmt(P.offset+curBar*barDur())}`}
+  $('#fnm').textContent=`Figura ${i+1}: ${f.name}`;
+  $('#playIc').innerHTML=playing?'<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>':'<path d="M7 4v16l13-8z"/>';
+  $('#bMet').classList.toggle('pri',metro);
+  document.querySelectorAll('#vseg button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+}
+function ensureAC(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
+function click(acc){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=acc?1500:950;g.gain.setValueAtTime(acc?.5:.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(g);g.connect(ac.destination);if(recDest)g.connect(recDest);o.start(t);o.stop(t+.07)}catch(e){}}
+let t0=0,bar0=0,lastBeat=-1;
+function play(){
+  ensureAC();if(curBar>=total()-.01&&!(hasAudio&&curBar<audioBars()))curBar=0;
+  playing=true;view='sim';lastBeat=beatInfo(curBar).idx;
+  if(hasAudio){au.playbackRate=speed;try{au.currentTime=Math.max(0,P.offset+curBar*barDur())}catch(e){}au.play().catch(()=>{playing=false;upT()})}
+  t0=performance.now();bar0=curBar;requestAnimationFrame(loop);upT();
+}
+function pause(){if(rec){stopRec();renderStage();return}playing=false;if(hasAudio)au.pause();upT();renderStage()}
+function seek(b){curBar=b;if(hasAudio)try{au.currentTime=Math.max(0,P.offset+b*barDur())}catch(e){}t0=performance.now();bar0=b;lastBeat=beatInfo(b).idx;upPH();upT();renderStage()}
+function loop(){
+  if(!playing)return;
+  curBar=hasAudio?(au.currentTime-P.offset)/barDur():bar0+(performance.now()-t0)/1000*speed/barDur();
+  const bi=beatInfo(curBar);if(bi.idx!==lastBeat){lastBeat=bi.idx;if(metro&&curBar>=0)click(bi.k===0)}
+  const end=hasAudio?au.ended:curBar>=total();
+  if(end){playing=false;curBar=Math.min(curBar,Math.max(total(),audioBars()))}
+  if(rec){drawFrame(rec.cx);$('#recT').textContent=fmt((curBar-rec.sb)*barDur()/speed)+' / '+fmt((rec.eb-rec.sb)*barDur()/speed);if(curBar>=rec.eb+.25||!playing)stopRec()}
+  renderStage();upT();upPH();
+  const tl=$('#tl'),x=Math.max(0,curBar)*ppb;if(x<tl.scrollLeft+20||x>tl.scrollLeft+tl.clientWidth-40)tl.scrollLeft=x-60;
+  if(playing)requestAnimationFrame(loop);
+}
+
+/* ---------- panel ---------- */
+const opt=(list,v)=>list.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
+function miniForm(t){return miniPts(shape(t,10,1))}
+function miniPts(pts){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),mx=Math.max(1,...xs.map(Math.abs)),my=Math.max(1,...ys.map(Math.abs)),k=Math.min(22/mx,14/my);
+  return `<svg viewBox="-26 -18 52 36">${pts.map((p,i)=>`<circle cx="${p[0]*k}" cy="${p[1]*k}" r="2.6" fill="${i%2?'#c8102e':'#2f5bd3'}"/>`).join('')}</svg>`}
+function mvRow(key,name,color,m,grp){m=m||{t:'stoji',n:4,max:2};
+  return `<div class="mv" data-key="${esc(key)}"><b>${color?`<span class="dot" style="background:${esc(color)}"></span> `:''}${esc(name)}</b>
+  <div class="r2"><label>Smjer kretanja<select data-k="t">${opt(MOVES,m.t)}</select></label><label>Okrenuti<select data-k="face">${opt(FACES,m.face||'auto')}</select></label></div>
+  <div class="r2"><label>Koraka u jednu stranu<input data-k="n" type="number" min="1" inputmode="numeric" value="${m.n||4}"></label><label>Najviše metara<input data-k="max" type="number" min="0" step="0.5" value="${m.max??2}"></label></div>
+  ${grp?`<div class="r2"><label>Dužina koraka m<input data-k="sl" type="number" min="0.05" step="0.05" placeholder="kao figura" value="${m.sl??''}"></label><label>Okreće se oko<select data-k="link">${opt(LINKS,m.link||'')}</select></label></div>`:''}</div>`}
+const P_FIG=()=>{const f=P.figs[selFig];return `
+  <h3>Figura ${selFig+1} od ${P.figs.length}</h3>
+  <label>Naziv figure<input id="fName" value="${esc(f.name)}"></label>
+  <div class="r3"><label>Taktova<input id="fBars" type="number" min="1" inputmode="numeric" value="${f.bars}"></label><label>Prelaz (takt.)<input id="fTrans" type="number" min="0" step="0.5" value="${f.trans}"></label><label>Dužina koraka m<input id="fSl" type="number" min="0.1" step="0.05" value="${f.sl}"></label></div>
+  <small>Figura počinje u taktu ${figStart(selFig)+1} (${fmt(P.offset+figStart(selFig)*barDur())}). Prelaz je vrijeme u kojem plesači idu iz prethodne figure u ovu.</small>
+  ${f.seq&&f.seq.length?`<p><b>Koraci:</b> ${esc(seqText(f))}</p><div class="btns"><button data-a="goKor">Uredi korake</button></div>`:`<label>Koraci po dobi<input id="fSteps" value="${esc(f.steps)}"><small>Npr. „D L D L“ ili „D posk L posk“ — jedna riječ po dobi (${nb()} u taktu). Ili izaberi gotove korake iz biblioteke.</small></label><div class="btns"><button data-a="goKor">Izaberi iz biblioteke koraka</button></div>`}
+  <h4>Kretanje u figuri</h4>
+  ${f.end?`<div class="warn"><b>Postavljen je kraj figure.</b><p>Plesači tokom figure idu pravo od početnog do krajnjeg rasporeda koji si postavila; kretanje kolom se tada ne koristi, a smjer okrenutosti ispod i dalje važi.</p><div class="btns"><button data-a="endEdit">Uredi kraj</button><button data-a="endClr">Ukloni kraj</button></div></div>`:`<small>Želiš da plesači završe figuru tačno gdje ih postaviš? Dodirni „Kraj figure“ iznad pozornice i rasporedi ih.</small>`}
+  <div class="seg" id="fMode"><button data-m="all" class="${f.mode==='all'?'pri':''}">Svi zajedno</button><button data-m="groups" class="${f.mode==='groups'?'pri':''}">Po grupama</button></div>
+  ${f.mode==='groups'?P.groups.map(g=>mvRow(g.id,g.name,g.color,f.moves[g.id],1)).join('')+'<small>Grupe s istim „zajedničkim središtem“ kreću se kao jedno kolo (npr. dječaci i djevojčice iste uzrasne grupe).</small>':mvRow('all','Cijela formacija','',f.moves.all)}
+  <small>Desno/lijevo za pomake računa se ${P.persp==='plesac'?'iz ugla plesača okrenutih publici':'iz ugla publike'} (promjena u kartici Nacrt). Kolo desno ide suprotno od kazaljke sata gledano odozgo.</small>
+  <label>Bilješke za probu<textarea id="fNotes" rows="3">${esc(f.notes)}</textarea></label>
+  <div class="btns"><button class="pri" data-a="newFig">+ Nova figura</button><button data-a="dupFig">Dupliraj</button><button data-a="figL">◀</button><button data-a="figR">▶</button><button data-a="delFig">Obriši</button></div>`};
+const P_FORM=()=>{const c=sel.size;return `
+  <h3>Formacija</h3><p>Figura ${selFig+1}: ${esc(P.figs[selFig].name)}. ${c?`Odabrano plesača: <b>${c}</b>.`:'Niko nije odabran, pa se promjene odnose na sve.'}</p>
+  <div class="chips"><button class="chip" data-a="selAll">Svi</button><button class="chip" data-a="selM">Dječaci</button><button class="chip" data-a="selZ">Djevojčice</button>${P.groups.map(g=>`<button class="chip" data-a="selG" data-g="${esc(g.id)}"><span class="dot" style="background:${esc(g.color)}"></span>${esc(g.name)}</button>`).join('')}<button class="chip" data-a="selNone">Poništi odabir</button></div>
+  <label class="chk"><input type="checkbox" id="multi" ${multi?'checked':''}> Višestruki odabir dodirom</label>
+  <h4>Nacrt formacije</h4>
+  <div class="forms">${FORMS.map(([k,l])=>`<button data-a="form" data-f="${k}">${miniForm(k)}${l}</button>`).join('')}</div>
+  <div class="r2"><label>Redoslijed<select id="ord">${opt([['alt','Dječak–djevojčica'],['mz','Prvo dječaci'],['zm','Prvo djevojčice'],['kako','Po spisku']],fopt.ord)}</select></label>
+  <label>Razmak ${fopt.sp.toFixed(2)} m<input id="sp" type="range" min="0.4" max="1.6" step="0.05" value="${fopt.sp}"></label></div>
+  <label class="chk"><input type="checkbox" id="perG" ${fopt.perG?'checked':''}> Svaka grupa u svojoj formaciji, jedna pored druge</label>
+  <h4>Pomjeri odabrane</h4>
+  <div class="btns"><button data-a="rot" data-v="-15">⟲ 15°</button><button data-a="rot" data-v="15">⟳ 15°</button><button data-a="mir" data-v="x">Ogledalo ↔</button><button data-a="mir" data-v="y">Ogledalo ↕</button><button data-a="scl" data-v="0.85">Skupi</button><button data-a="scl" data-v="1.15">Raširi</button><button data-a="ctr">Na sredinu</button><button data-a="prevEnd">Kao kraj prethodne figure</button></div>
+  <label class="chk"><input type="checkbox" id="snap" ${snap?'checked':''}> Poravnaj na mrežu od 0,25 m</label>
+  <h4>Moje formacije</h4>
+  ${LIB.forms.length?`<div class="forms">${LIB.forms.map(F=>`<div class="myf"><button data-a="form" data-f="my:${esc(F.id)}">${miniPts(F.pts)}${esc(F.n)}<small>${F.pts.length} plesača</small></button><button class="x" data-a="myDel" data-id="${esc(F.id)}" title="Obriši">×</button></div>`).join('')}</div><small>Za potpuno isti raspored izaberi redoslijed „Po spisku“. Na veći ili manji broj plesača formacija se razvuče po istoj liniji.</small>`:'<p>Rasporedi plesače kako želiš pa sačuvaj raspored. Poslije ga primjenjuješ u bilo kojoj figuri i na bilo koji broj plesača.</p>'}
+  <div class="row-in"><input id="myN" placeholder="Naziv formacije"><button class="pri" data-a="mySave">Sačuvaj ${sel.size?'odabrane':'sve'}</button></div>`};
+const P_KOR=()=>{const f=P.figs[selFig],tk=figTokens(f),beats=f.bars*nb(),sq=f.seq||[];return `
+  <h3>Koraci</h3><p>Figura ${selFig+1}: ${esc(f.name)} · ${f.bars} takt. = ${beats} doba. Za vrijeme simulacije korak se ispisuje na svaku dobu, a ispod njega naziv.</p>
+  <h4>Koraci u ovoj figuri</h4>
+  ${sq.length?sq.map((q,i)=>{const st=stepBy(q.id);return `<div class="sq" data-i="${i}"><div><b>${esc(st?st.n:'(obrisan korak)')}</b><small>${esc(st?st.t:'')}</small></div><button data-a="sqDec">−</button><span>×${q.x||1}</span><button data-a="sqInc">+</button><button data-a="sqUp" title="Pomjeri gore">↑</button><button data-a="sqDel" title="Ukloni">×</button></div>`}).join('')+`<p class="note">Sekvenca traje ${tk.length} doba${tk.length&&beats%tk.length?' i ne staje tačno u figuru — zadnje ponavljanje se prekida.':' i ponavlja se do kraja figure.'}</p>
+  <div class="row-in"><input id="kombName" placeholder="Naziv kombinacije"><button data-a="kombSave">Sačuvaj kao kombinaciju</button></div><div class="btns"><button data-a="sqClr">Očisti korake</button></div>`:'<p>Još nema izabranih koraka. Dodaj korake ili cijelu kombinaciju iz liste ispod.</p>'}
+  <h4>Kombinacije (${allKomb().length})</h4>
+  ${allKomb().map(k=>`<div class="lib" data-k="${esc(k.id)}"><div><b>${esc(k.n)}</b><small>${esc(k.s.map(q=>{const st=stepBy(q.id);return st?st.n+(q.x>1?' ×'+q.x:''):''}).filter(Boolean).join(' + '))}</small></div><button data-a="kombAdd">+ Dodaj</button>${LIB.komb.includes(k)?'<button data-a="kombDel" title="Obriši">×</button>':'<span></span>'}</div>`).join('')}
+  <h4>Svi koraci (${allSteps().length})</h4>
+  ${allSteps().map(st=>`<div class="lib" data-s="${esc(st.id)}"><div><b>${esc(st.n)}</b><small>Brojanje: ${esc(st.t)}${st.o?' · '+esc(st.o):''}</small></div><button data-a="stepAdd">+ Dodaj</button>${LIB.steps.includes(st)?'<button data-a="stepDel" title="Obriši">×</button>':'<span></span>'}</div>`).join('')}
+  <h4>Novi korak</h4>
+  <label>Naziv<input id="nsN" placeholder="npr. Poskok s okretom"></label>
+  <label>Brojanje po dobama<input id="nsT" placeholder="npr. D posk L posk okret –"><small>Jedna riječ po dobi, razmak između. „–“ je zastanak.</small></label>
+  <label>Opis (nije obavezno)<input id="nsO"></label>
+  <div class="btns"><button class="pri" data-a="stepNew">Sačuvaj korak</button></div><p class="note" id="korMsg"></p>
+  <p class="note">Tvoji koraci, kombinacije i formacije ostaju na ovom uređaju za sve koreografije i ulaze u fajl koreografije kad je sačuvaš.</p>`};
+const P_PLES=()=>{const gm=gmap(),M=P.dancers.filter(d=>d.sex==='M').length;return `
+  <h3>Plesači</h3><p>${M} dječaka, ${P.dancers.length-M} djevojčica, ${P.groups.length} grupe.</p>
+  <h4>Grupe</h4>
+  ${P.groups.map(g=>`<div class="gl" data-g="${esc(g.id)}"><input type="color" data-k="color" value="${esc(g.color)}"><input data-k="name" value="${esc(g.name)}"><select data-k="age">${opt([['','Uzrast…'],...Object.entries(AGES).map(([k,v])=>[k,v.l])],g.age||'')}</select><button data-a="delG" title="Obriši grupu">×</button></div>`).join('')}
+  <div class="btns"><button data-a="addG">+ Grupa</button></div>
+  <label>Na pozornici prikaži<select id="labs">${opt([['oznake','Oznake (M1, Ž1…)'],['inicijali','Inicijale imena'],['imena','Inicijale i ime ispod']],P.labels||'oznake')}</select><small>Upiši prava imena u spisak ispod.</small></label>
+  <h4>Spisak</h4>
+  ${P.dancers.map(d=>`<div class="dl" data-d="${esc(d.id)}"><span class="badge" style="background:${esc((gm[d.g]||{}).color||'#888')};border-radius:${d.sex==='M'?'8px':'50%'}">${esc(d.lab)}</span><input data-k="name" value="${esc(d.name)}"><button data-a="sex">${d.sex==='M'?'M':'Ž'}</button><select data-k="g">${opt(P.groups.map(g=>[g.id,g.name]),d.g)}</select><button data-a="delD" title="Ukloni">×</button></div>`).join('')}
+  <div class="btns"><button class="pri" data-a="addM">+ Dječak</button><button class="pri" data-a="addZ">+ Djevojčica</button></div>`};
+const P_MUZ=()=>`
+  <h3>Muzika i takt</h3>
+  <label>MP3 ili drugi audio fajl<input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a"></label>
+  <p id="songInfo">${hasAudio?`Učitano: <b>${esc(P.song||'pjesma')}</b> · ${fmt(au.duration||0)} · oko ${Math.floor(audioBars())} taktova`:'Nema učitane pjesme — simulacija ide uz metronom.'}</p>
+  <div class="r2"><label>Mjera<select id="meter">${opt(Object.keys(METERS).map(k=>[k,k]),P.meter)}</select></label>
+  <label>Tempo (dobe/min)<input id="bpm" type="number" min="30" max="400" step="0.1" value="${P.bpm}"></label></div>
+  <small>Kod neparnih mjera (7/8, 9/8, 11/16) tempo je u osminama/šesnaestinama; dobe su nejednake, npr. 7/8 = dugo-kratko-kratko.</small>
+  <label>Prvi takt počinje na (sekunde)<input id="off" type="number" min="0" step="0.01" value="${P.offset}"></label>
+  <div class="btns"><button data-a="offHere">Prvi takt = trenutna pozicija pjesme</button></div>
+  <h4>Tapkaj tempo</h4><p>Dodirni dugme na svaki početak takta (na „jedan“), barem 4 puta.</p>
+  <div class="btns"><button class="pri" data-a="tap" style="min-width:140px">Tap · <span id="tapv">–</span></button><button data-a="fit">Rasporedi figure na cijelu pjesmu</button></div>
+  <label>Link na YouTube ili Spotify (za referencu)<input id="link" type="url" placeholder="https://…" value="${esc(P.link)}"></label>
+  ${P.link&&/^https?:\/\//.test(P.link)?`<p><a href="${esc(P.link)}" target="_blank" rel="noopener">Otvori pjesmu</a></p>`:''}
+  <p class="note">YouTube i Spotify ne dozvoljavaju drugim aplikacijama da preuzmu zvuk ni da ga precizno usklade s taktom, pa se za simulaciju koristi MP3. Link ostaje sačuvan da muziku pustiš sa izvora.</p>`;
+const P_NACRT=()=>{const g=P.gen||DEF;if(!genRows)genRows=rowsOf(g);return `
+  <h3>Nacrt koreografije</h3><p>Dodaj jednu ili više uzrasnih grupa. Za jednu grupu nacrt pravi ulaz, kola, linije, parove i završnicu. Za više grupa pravi zajednički ulaz, kolo svake grupe, poseban nastup svake grupe dok ostale prate, zajedničko kolo u krugovima i završnicu.</p>
+  ${genRows.map((r,i)=>`<div class="mv gr" data-r="${i}"><div class="rowh"><b>Uzrasna grupa ${i+1}</b>${genRows.length>1?`<button data-a="rowDel" title="Ukloni">×</button>`:''}</div>
+    <label>Uzrast<select data-k="age">${opt(Object.entries(AGES).map(([k,v])=>[k,v.l]),r.age)}</select></label>
+    <div class="r2"><label>Dječaka<input data-k="boys" type="number" min="0" max="60" inputmode="numeric" value="${r.boys}"></label><label>Djevojčica<input data-k="girls" type="number" min="0" max="60" inputmode="numeric" value="${r.girls}"></label></div>
+    <label>Podjela<select data-k="gr">${opt(GRS,r.gr)}</select></label>
+    <button data-a="rowAdd1">Dodaj samo ovu grupu u trenutnu koreografiju</button></div>`).join('')}
+  <div class="btns"><button data-a="rowAdd">+ Uzrasna grupa</button><button data-a="rowAll">Svi uzrasti (4–5 do odraslih)</button></div>
+  <small>Uzrast određuje razmak među plesačima, dužinu koraka, broj figura i vrijeme za prelaze. Najmlađi dobijaju kraće korake i duže prelaze.</small>
+  <div class="r3"><label>Mjera<select id="gMeter">${opt(Object.keys(METERS).map(k=>[k,k]),g.meter||P.meter)}</select></label><label>Tempo<input id="gBpm" type="number" min="30" max="400" value="${g.bpm||P.bpm}"></label><label>Trajanje min<input id="gDur" type="number" min="0.5" max="20" step="0.5" value="${g.dur||2.5}"></label></div>
+  ${genAsk?`<div class="warn"><b>Zamijeniti trenutnu koreografiju?</b><p>Trenutni plan se može vratiti dugmetom ↶.</p><div class="btns"><button class="pri" data-a="genYes">Da, napravi nacrt</button><button data-a="genNo">Odustani</button></div></div>`:`<div class="btns"><button class="pri" data-a="gen">Napravi nacrt</button><button data-a="plan">Plan za probu</button></div>`}
+  <p id="rowMsg" class="note"></p>
+  <h4>Postavke scene</h4>
+  <div class="r2"><label>Širina scene m<input id="sW" type="number" min="4" max="40" value="${P.w}"></label><label>Dubina scene m<input id="sH" type="number" min="3" max="30" value="${P.h}"></label></div>
+  <label>Desno i lijevo znači<select id="persp">${opt([['plesac','Iz ugla plesača (licem ka publici)'],['publika','Iz ugla publike']],P.persp)}</select></label>
+  <h4>Moje koreografije</h4>
+  ${Object.entries(lista()).sort((x,y)=>y[1].upd-x[1].upd).map(([id,x])=>`<div class="lib" data-p="${esc(id)}"><div><b>${esc(x.name)}${id===P.pid?' · otvorena':''}</b><small>${esc(new Date(x.upd).toLocaleDateString())} · ${(x.data.figs||[]).length} figura · ${(x.data.dancers||[]).length} plesača</small></div>${id===P.pid?'<span></span>':'<button data-a="prjOpen">Otvori</button>'}${delAsk===id?'<button class="pri" data-a="prjDelY">Obriši?</button>':'<button data-a="prjDel" title="Obriši">×</button>'}</div>`).join('')}
+  <div class="btns"><button data-a="prjNew">+ Nova koreografija</button><button data-a="prjCopy">Sačuvaj kopiju</button></div>
+  <small>Svaka promjena se odmah sama sprema na ovom uređaju. Povremeno sačuvaj fajl koreografije kao rezervnu kopiju.</small>
+  <h4>Izvoz i slanje</h4>
+  <div class="btns"><button class="pri" data-a="vid">Snimi video</button><button data-a="dlJson">Sačuvaj fajl koreografije</button><button data-a="dlTxt">Sačuvaj plan kao tekst</button></div><p class="note" id="dlMsg"></p>
+  <small>Video možeš poslati djeci. Fajl koreografije (.json) otvaraš na drugom uređaju preko „uvezi .json fajl“ ispod.</small>
+  <h4>Prenos kopiranjem</h4>
+  <p>Kopiraj plan i zalijepi ga na drugom uređaju.</p>
+  <div class="btns"><button data-a="copy">Kopiraj plan</button><span id="copied" class="note"></span></div>
+  <label>Zalijepi plan<textarea id="imp" rows="3" placeholder="Zalijepi kopirani plan…"></textarea></label>
+  <div class="btns"><button data-a="imp">Uvezi zalijepljeno</button></div>
+  <label>…ili uvezi .json fajl<input type="file" id="impf" accept=".json,application/json,text/plain"></label>`};
+function renderPanel(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  const pb=$('#pb'),y=pb.parentElement.scrollTop;
+  pb.innerHTML={fig:P_FIG,form:P_FORM,kor:P_KOR,ples:P_PLES,muz:P_MUZ,nacrt:P_NACRT}[tab]();
+  pb.parentElement.scrollTop=y;
+}
+function renderAll(){$('#pname').value=P.name;renderStage();renderLegend();renderTL();renderPanel();upT()}
+function selectFig(i){selFig=i;editPhase='start';view='edit';if(playing)pause();curBar=figStart(i);seek(curBar);renderTL();renderPanel();renderStage()}
+
+/* ---------- plan za probu ---------- */
+function moveLines(f){const gm=gmap();return targets(f).map(t=>{const m=t.m||{t:'stoji'},who=t.key==='all'?'Svi':(gm[t.key]||{}).name||'';
+  const fc=m.face&&m.face!=='auto'?', okrenuti: '+FC[m.face].toLowerCase():'';const osc=['njihanje','nap-naz','sirenje','kolo-dl'].includes(m.t)?` (${m.n||4} koraka u jednu stranu)`:'';
+  return `${who}: ${MV[m.t]||'na mjestu'}${osc}${fc}`})}
+function planInfo(){return `${P.meter} · tempo ${P.bpm} · ${P.figs.length} figura · ${fmt(total()*barDur())} · `+P.groups.map(g=>`${g.name} (${P.dancers.filter(d=>d.g===g.id).length})`).join(', ')}
+function renderPlan(){
+  let h=`<div class="ph"><h2>${esc(P.name)}</h2><div class="btns" style="margin:0"><button data-a="pCopy">Kopiraj kao tekst</button><button class="pri" data-a="pClose">Zatvori</button></div></div><p class="sum">${esc(planInfo())}</p><p class="note" id="pMsg"></p><div class="pgrid">`;
+  P.figs.forEach((f,i)=>{const s=figStart(i);
+    h+=`<article class="pc"><svg viewBox="-0.4 -0.4 ${P.w+.8} ${P.h+1.15}">${stageSVG(applyMove(f,0),{f,fi:i,guides:true,mini:true,ghost:f.end||undefined,noArrows:!!f.end})}</svg>
+    <h3>${i+1}. ${esc(f.name)}</h3><p class="meta">Takt ${s+1}–${s+f.bars} · ${fmt(P.offset+s*barDur())}–${fmt(P.offset+(s+f.bars)*barDur())}${i&&f.trans?` · prelaz ${f.trans} takt.`:''}</p>
+    <ul>${moveLines(f).map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p><b>Koraci:</b> ${f.seq&&f.seq.length?esc(seqText(f))+' — ':''}${esc(figTokens(f).map(x=>x[0]).join(' '))}</p>${f.end?'<p>Kraj figure je postavljen ručno (svijetli krugovi na crtežu).</p>':''}${f.notes?`<p>${esc(f.notes)}</p>`:''}</article>`});
+  $('#plan').innerHTML=h+'</div>';
+}
+function planText(){return [P.name,planInfo(),'',...P.figs.map((f,i)=>{const s=figStart(i);return [`${i+1}. ${f.name} — takt ${s+1}–${s+f.bars} (${fmt(P.offset+s*barDur())})`,...moveLines(f).map(x=>'   • '+x),'   Koraci: '+(f.seq&&f.seq.length?seqText(f)+' — ':'')+figTokens(f).map(x=>x[0]).join(' '),f.notes?'   '+f.notes:''].filter(Boolean).join('\n')})].join('\n')}
+function openPlan(){if(playing)pause();renderPlan();const p=$('#plan');p.hidden=false;p.scrollTop=0}
+$('#plan').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a==='pClose')$('#plan').hidden=true;
+  if(b.dataset.a==='pCopy'){const m=$('#pMsg');try{navigator.clipboard.writeText(planText()).then(()=>m.textContent='Plan je kopiran — zalijepi ga u poruku ili bilješke.',()=>m.textContent='Kopiranje nije dozvoljeno u ovom prikazu.')}catch(er){m.textContent='Kopiranje nije dozvoljeno u ovom prikazu.'}}});
+
+/* ---------- video ---------- */
+function openVid(){if(playing)pause();renderVid();$('#vid').hidden=false;$('#vid').scrollTop=0}
+function renderVid(msg){
+  const can=!!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream);
+  $('#vid').innerHTML=`<div class="ph"><h2>Video koreografije</h2><div class="btns" style="margin:0"><button class="pri" data-a="vClose">Zatvori</button></div></div><div class="vbox">
+  ${vidBlob?`<video id="vprev" controls playsinline></video><p>Video je spreman (${(vidBlob.size/1048576).toFixed(1)} MB, ${vidExt.toUpperCase()}). Pošalji ga djeci preko Vibera, WhatsAppa ili e-maila.</p><div class="btns"><button class="pri" data-a="vSave">Pošalji ili sačuvaj…</button><button data-a="vDl">Preuzmi</button><button data-a="vAgain">Snimi ponovo</button></div><p class="note">„Pošalji ili sačuvaj“ na iPhoneu otvara meni za dijeljenje: Viber, WhatsApp, Sačuvaj video (u Fotografije) ili Sačuvaj u Fajlove.</p>${vidExt==='webm'?'<p class="note">Ovaj preglednik pravi WebM video koji se na iPhoneu možda neće otvoriti. Za MP4 snimi u Safariju na iPhoneu ili iPadu.</p>':''}`:
+  `<p>Aplikacija pusti koreografiju i snima pozornicu ${hasAudio?'s muzikom':'uz metronom'}, s nazivom figure, taktom i korakom na svaku dobu. Snimanje traje koliko i ples.</p>
+  <label>Šta snimiti<select id="vRange"><option value="all">Cijela koreografija (${fmt(total()*barDur())})</option><option value="fig">Samo figura ${selFig+1}: ${esc(P.figs[selFig].name)}</option></select></label>
+  <label class="chk"><input type="checkbox" id="vSlow"> Usporeno na 75 % (za učenje)</label>
+  <p class="note">Dok traje snimanje drži ekran upaljen i ostani u aplikaciji.</p>
+  ${can?'<div class="btns"><button class="pri" data-a="vStart">● Počni snimanje</button></div>':'<p class="warn">Ovaj preglednik ne može snimati video. Probaj u Safariju ili Chromeu.</p>'}`}
+  <p class="note" id="vMsg">${esc(msg||'')}</p></div>`;
+  if(vidBlob)$('#vprev').src=URL.createObjectURL(vidBlob);
+}
+function drawFrame(x){
+  const W=1280,H=720,top=96,{i,s}=figAt(curBar),f=P.figs[i],bi=beatInfo(Math.max(0,curBar));
+  x.fillStyle='#151417';x.fillRect(0,0,W,H);x.fillStyle='#c8102e';x.fillRect(0,0,W,top);
+  x.fillStyle='#fff';x.textBaseline='alphabetic';x.textAlign='left';
+  x.font='800 30px -apple-system, system-ui, sans-serif';x.fillText(String(P.name||'').slice(0,46),28,42);
+  x.font='600 22px -apple-system, system-ui, sans-serif';x.fillText(curBar<0?'Uvod':`Figura ${i+1}: ${f.name}`.slice(0,58),28,78);
+  let tok='',sn='';if(curBar>=0){const tk=figTokens(f),lb=bi.idx-Math.round(s*nb()),c=tk.length?tk[((lb%tk.length)+tk.length)%tk.length]:null;tok=c?c[0]:String(bi.k+1);sn=c?c[1]:''}
+  x.textAlign='right';x.font='800 50px -apple-system, system-ui, sans-serif';x.fillText(tok,W-28,56);
+  x.font='600 18px -apple-system, system-ui, sans-serif';x.fillText(curBar<0?'':`Takt ${bi.B+1} · doba ${bi.k+1}/${nb()}${sn?' · '+sn:''}`.slice(0,60),W-28,84);
+  const pad=22,sc=Math.min((W-2*pad)/P.w,(H-top-2*pad-24)/P.h),ox=(W-P.w*sc)/2,oy=top+pad;
+  x.fillStyle='#262226';x.fillRect(ox,oy,P.w*sc,P.h*sc);
+  x.strokeStyle='rgba(255,255,255,.07)';x.lineWidth=1;x.beginPath();for(let g=1;g<P.w;g++){x.moveTo(ox+g*sc,oy);x.lineTo(ox+g*sc,oy+P.h*sc)}for(let g=1;g<P.h;g++){x.moveTo(ox,oy+g*sc);x.lineTo(ox+P.w*sc,oy+g*sc)}x.stroke();
+  x.fillStyle='#c8102e';x.fillRect(ox,oy+P.h*sc-2,P.w*sc,5);
+  x.fillStyle='#9a949c';x.textAlign='center';x.font='600 18px -apple-system, system-ui, sans-serif';x.fillText('Publika',W/2,oy+P.h*sc+22);
+  const pos=positionsAt(curBar),gm=gmap(),r=.24*sc,names=(P.labels||'')==='imena';
+  for(const d of P.dancers){const p=pos[d.id];if(!p)continue;const X=ox+p[0]*sc,Y=oy+p[1]*sc,a=p[2]??Math.PI/2,ca=Math.cos(a),sa=Math.sin(a);
+    x.fillStyle='rgba(255,255,255,.9)';x.beginPath();x.moveTo(X+ca*.4*sc,Y+sa*.4*sc);x.lineTo(X+(ca*.24-sa*.12)*sc,Y+(sa*.24+ca*.12)*sc);x.lineTo(X+(ca*.24+sa*.12)*sc,Y+(sa*.24-ca*.12)*sc);x.fill();
+    x.fillStyle=(gm[d.g]||{}).color||'#888';x.beginPath();if(d.sex==='M')x.rect(X-r,Y-r,2*r,2*r);else x.arc(X,Y,r,0,7);x.fill();
+    const l=tokLab(d);x.fillStyle='#fff';x.font=`800 ${Math.round(sc*(l.length>2?.16:.19))}px -apple-system, system-ui, sans-serif`;x.textBaseline='middle';x.fillText(l,X,Y+1);x.textBaseline='alphabetic';
+    if(names&&!defName(d)){x.font=`600 ${Math.round(sc*.15)}px -apple-system, system-ui, sans-serif`;x.fillStyle='#e8e4ea';x.fillText((d.name||'').trim().split(/\s+/)[0].slice(0,10),X,Y+(sa<-.5?.55:-.32)*sc)}}
+}
+function startRec(){
+  const range=$('#vRange').value,slow=$('#vSlow').checked,cv=document.createElement('canvas');cv.width=1280;cv.height=720;const cx=cv.getContext('2d');
+  let vs;try{vs=cv.captureStream(30)}catch(e){renderVid('Snimanje nije podržano u ovom pregledniku.');return}
+  ensureAC();
+  try{if(ac){recDest=ac.createMediaStreamDestination();if(hasAudio){if(!srcNode){srcNode=ac.createMediaElementSource(au);srcNode.connect(ac.destination)}srcNode.connect(recDest)}recDest.stream.getAudioTracks().forEach(t=>vs.addTrack(t))}}catch(e){recDest=null}
+  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mt=types.find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}})||'';
+  let mr;try{mr=new MediaRecorder(vs,mt?{mimeType:mt,videoBitsPerSecond:2500000}:undefined)}catch(e){renderVid('Snimanje nije uspjelo.');return}
+  const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  mr.onstop=()=>{const type=mr.mimeType||mt||'video/webm';vidExt=/mp4/.test(type)?'mp4':'webm';vidBlob=new Blob(chunks,{type});try{if(srcNode&&recDest)srcNode.disconnect(recDest)}catch(e){}recDest=null;$('#recbar').hidden=true;$('#vid').hidden=false;renderVid(chunks.length?'':'Snimak je prazan — probaj ponovo.')};
+  const sb=range==='fig'?figStart(selFig):(hasAudio?-P.offset/barDur():0),eb=range==='fig'?figStart(selFig)+P.figs[selFig].bars:total();
+  rec={mr,cx,sb,eb,old:speed};speed=slow?.75:1;$('#vid').hidden=true;$('#recbar').hidden=false;
+  seek(sb);drawFrame(cx);mr.start(1000);play();
+}
+function stopRec(){if(!rec)return;const r=rec;rec=null;speed=r.old;if(playing){playing=false;if(hasAudio)au.pause()}upT();try{if(r.mr.state!=='inactive')r.mr.stop()}catch(e){}}
+$('#vid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='vClose')$('#vid').hidden=true;if(a==='vStart')startRec();if(a==='vAgain'){vidBlob=null;renderVid()}
+  if(a==='vSave')saveFile(fname(vidExt),vidBlob,$('#vMsg'));if(a==='vDl')saveFile(fname(vidExt),vidBlob,$('#vMsg'),'dl')});
+$('#rStop').onclick=()=>{stopRec();renderStage()};
+
+/* ---------- akcije ---------- */
+const tIds=()=>sel.size?[...sel]:P.dancers.map(d=>d.id);
+function edit(fn){pushU();fn();save();renderStage();renderTL();renderLegend();upT()}
+function addDancer(sex){
+  const n=P.dancers.filter(d=>d.sex===sex).length+1,id=uid(),k=P.dancers.length;
+  P.dancers.push({id,sex,name:(sex==='M'?'Dječak ':'Djevojčica ')+n,lab:(sex==='M'?'M':'Ž')+n,g:P.groups[0].id});
+  P.figs.forEach(f=>{const p=clampP([P.w-.5-(k%10)*.55,P.h-.45-Math.floor(k/10)*.55]);f.pos[id]=p;if(f.end)f.end[id]=[...p]});
+}
+function pickFile(file){
+  if(!file)return;P.song=file.name;save();
+  file.arrayBuffer().then(buf=>{idbPut('song',{name:file.name,type:file.type,buf});loadBuf(buf,file.type)}).catch(()=>{});
+}
+function loadBuf(buf,type){
+  try{if(au.src)URL.revokeObjectURL(au.src)}catch(e){}
+  au.src=URL.createObjectURL(new Blob([buf],{type:type||'audio/mpeg'}));hasAudio=true;metro=false;
+  au.onloadedmetadata=()=>{renderTL();if(tab==='muz')renderPanel();upT()};
+  try{const c=ac||new(window.AudioContext||window.webkitAudioContext)();ac=c;
+    const done=ab=>{const ch=ab.getChannelData(0),sr=ab.sampleRate,step=Math.floor(sr/100),n=Math.floor(ch.length/step),pk=new Float32Array(n);let mx=0;
+      for(let i=0;i<n;i++){let m=0;for(let j=i*step,e=j+step;j<e;j+=4){const v=Math.abs(ch[j]);if(v>m)m=v}pk[i]=m;if(m>mx)mx=m}
+      if(mx)for(let i=0;i<n;i++)pk[i]/=mx;peaks=pk;renderTL()};
+    const r=c.decodeAudioData(buf.slice(0),done,()=>{});if(r&&r.catch)r.catch(()=>{});
+  }catch(e){}
+}
+
+const pb=$('#pb');
+pb.addEventListener('change',e=>{
+  const t=e.target,id=t.id,f=P.figs[selFig];
+  if(id==='file')return pickFile(t.files[0]);
+  if(id==='impf'){const fl=t.files[0];if(fl)fl.text().then(tx=>doImport(tx));return}
+  if(id==='multi'){multi=t.checked;return}
+  if(id==='snap'){snap=t.checked;return}
+  if(id==='ord'){fopt.ord=t.value;return}
+  if(id==='sp'){fopt.sp=+t.value;renderPanel();return}
+  if(id==='perG'){fopt.perG=t.checked;return}
+  if(/^g[A-Z]/.test(id)&&id!=='gen')return;
+  const gr=t.closest('.gr');if(gr){const r=genRows[+gr.dataset.r],k=t.dataset.k;r[k]=k==='age'||k==='gr'?t.value:Math.max(0,+t.value|0);return}
+  const mv=t.closest('.mv'),dl=t.closest('.dl'),gl=t.closest('.gl');
+  edit(()=>{
+    if(mv){const k=mv.dataset.key,m=f.moves[k]=f.moves[k]||{t:'stoji',n:4,max:2};const kk=t.dataset.k;if(kk==='t'||kk==='face'||kk==='link')m[kk]=t.value;else if(kk==='sl'&&t.value==='')delete m.sl;else m[kk]=Math.max(0,+t.value||0)}
+    else if(dl){const d=P.dancers.find(x=>x.id===dl.dataset.d);if(d)d[t.dataset.k]=t.value;if(t.dataset.k==='g')renderPanel()}
+    else if(gl){const g=P.groups.find(x=>x.id===gl.dataset.g);if(g)g[t.dataset.k]=t.value;renderPanel()}
+    else switch(id){
+      case 'fName':f.name=t.value;break;case 'fBars':f.bars=Math.max(1,Math.round(+t.value||1));break;
+      case 'fTrans':f.trans=Math.max(0,+t.value||0);break;case 'fSl':f.sl=Math.max(.05,+t.value||.45);break;
+      case 'fSteps':f.steps=t.value;f.seq=[];break;case 'fNotes':f.notes=t.value;break;
+      case 'meter':P.meter=t.value;break;case 'bpm':P.bpm=Math.max(20,+t.value||120);renderPanel();break;
+      case 'off':P.offset=Math.max(0,+t.value||0);break;case 'link':P.link=t.value.trim();renderPanel();break;
+      case 'sW':P.w=Math.max(4,+t.value||12);break;case 'sH':P.h=Math.max(3,+t.value||8);break;
+      case 'persp':P.persp=t.value;break;case 'labs':P.labels=t.value;break;
+    }
+  });
+});
+function doImport(tx){try{const q=JSON.parse(tx);if(!q||!Array.isArray(q.figs)||!Array.isArray(q.dancers))throw 0;mergeLib(q.lib);delete q.lib;if(!q.pid||lista()[q.pid]&&q.pid!==P.pid)q.pid=uid();saveNow();pushU();P=q;fix();save();renderAll()}catch(e){const el=$('#copied');if(el)el.textContent='Plan nije prepoznat.'}}
+pb.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const a=b.dataset.a,f=P.figs[selFig];
+  if(b.dataset.m&&b.dataset.m!==f.mode){edit(()=>{f.mode=b.dataset.m;if(f.mode==='groups')P.groups.forEach(g=>f.moves[g.id]=f.moves[g.id]||{...(f.moves.all||{t:'stoji',n:4,max:2}),link:'1'});});renderPanel();return}
+  if(!a)return;
+  const ids=tIds(),dm=dmap();
+  const AP=actPos(),xf=fn=>edit(()=>{const c=centroid(AP,ids);ids.forEach(id=>{const p=AP[id];if(p)AP[id]=clampP(fn(p[0]-c[0],p[1]-c[1],c))})});
+  switch(a){
+    case 'newFig':case 'dupFig':edit(()=>{const nf=JSON.parse(JSON.stringify(f));nf.id=uid();if(a==='newFig'){nf.pos=Object.fromEntries(Object.entries(endPos(selFig)).map(([k,v])=>[k,[v[0],v[1]]]));delete nf.end;nf.seq=[];nf.name='Nova figura';nf.bars=8;nf.trans=1;nf.notes='';nf.mode='all';nf.moves={all:{t:'stoji',n:4,max:2}}}else nf.name+=' (kopija)';P.figs.splice(selFig+1,0,nf);selFig++});renderPanel();break;
+    case 'delFig':if(P.figs.length>1){edit(()=>{P.figs.splice(selFig,1);selFig=Math.max(0,selFig-1)});renderPanel()}break;
+    case 'figL':case 'figR':{const j=selFig+(a==='figL'?-1:1);if(j<0||j>=P.figs.length)break;edit(()=>{[P.figs[selFig],P.figs[j]]=[P.figs[j],P.figs[selFig]];selFig=j});renderPanel();break}
+    case 'selAll':sel=new Set(P.dancers.map(d=>d.id));break;
+    case 'selNone':sel.clear();break;
+    case 'selM':sel=new Set(P.dancers.filter(d=>d.sex==='M').map(d=>d.id));break;
+    case 'selZ':sel=new Set(P.dancers.filter(d=>d.sex!=='M').map(d=>d.id));break;
+    case 'selG':sel=new Set(P.dancers.filter(d=>d.g===b.dataset.g).map(d=>d.id));break;
+    case 'form':edit(()=>arrange(AP,ids,b.dataset.f,{...fopt}));break;
+    case 'rot':{const r=+b.dataset.v*Math.PI/180,c=Math.cos(r),s=Math.sin(r);xf((x,y,o)=>[o[0]+x*c-y*s,o[1]+x*s+y*c]);break}
+    case 'mir':xf((x,y,o)=>b.dataset.v==='x'?[o[0]-x,o[1]+y]:[o[0]+x,o[1]-y]);break;
+    case 'scl':xf((x,y,o)=>[o[0]+x*b.dataset.v,o[1]+y*b.dataset.v]);break;
+    case 'ctr':xf((x,y)=>[P.w/2+x,P.h/2+y]);break;
+    case 'prevEnd':if(selFig>0){const g=endPos(selFig-1);edit(()=>ids.forEach(id=>{if(g[id])AP[id]=[g[id][0],g[id][1]]}))}break;
+    case 'addM':case 'addZ':edit(()=>addDancer(a==='addM'?'M':'Z'));break;
+    case 'delD':{const id=b.closest('.dl').dataset.d;edit(()=>{P.dancers=P.dancers.filter(d=>d.id!==id);P.figs.forEach(x=>{delete x.pos[id];if(x.end)delete x.end[id]});sel.delete(id)});break}
+    case 'sex':{const d=dm[b.closest('.dl').dataset.d];edit(()=>{d.sex=d.sex==='M'?'Z':'M';const n=P.dancers.filter(x=>x.sex===d.sex&&x!==d).length+1;d.lab=(d.sex==='M'?'M':'Ž')+n;if(/^(Dječak|Djevojčica) \d+$/.test(d.name))d.name=(d.sex==='M'?'Dječak ':'Djevojčica ')+n});break}
+    case 'addG':edit(()=>P.groups.push({id:uid(),name:'Grupa '+(P.groups.length+1),color:COLORS[P.groups.length%6]}));break;
+    case 'delG':if(P.groups.length>1){const gid=b.closest('.gl').dataset.g;edit(()=>{P.groups=P.groups.filter(g=>g.id!==gid);P.dancers.forEach(d=>{if(d.g===gid)d.g=P.groups[0].id});P.figs.forEach(x=>delete x.moves[gid])})}break;
+    case 'offHere':if(hasAudio)edit(()=>P.offset=+au.currentTime.toFixed(2));break;
+    case 'tap':{const t=performance.now()/1000;if(taps.length&&t-taps[taps.length-1]>4)taps=[];taps.push(t);if(taps.length>=2){const d=(taps[taps.length-1]-taps[0])/(taps.length-1),bpm=+(mw().reduce((x,y)=>x+y,0)*60/d).toFixed(1);$('#tapv').textContent=bpm;if(taps.length>=4){if(taps.length===4)pushU();P.bpm=bpm;save();renderTL();const i=$('#bpm');if(i)i.value=bpm}}return}
+    case 'fit':{const ab=audioBars();if(ab>4){edit(()=>{const k=ab/total();P.figs.forEach(x=>x.bars=Math.max(1,Math.round(x.bars*k)))})}break}
+    case 'gen':genAsk=true;break;case 'genNo':genAsk=false;break;
+    case 'genYes':{const v=id=>$('#'+id).value;const o={rows:JSON.parse(JSON.stringify(genRows)),meter:v('gMeter'),bpm:+v('gBpm')||120,dur:+v('gDur')||2,w:P.w,h:P.h};
+      pushU();genAsk=false;P=generate(o);genRows=rowsOf(P.gen);save();renderAll();break}
+    case 'rowAdd':genRows.push({age:'srednji',boys:4,girls:4,gr:'1'});break;
+    case 'rowAll':genRows=JSON.parse(JSON.stringify(ALLROWS));break;
+    case 'rowDel':genRows.splice(+b.closest('.gr').dataset.r,1);break;
+    case 'rowAdd1':{const r=genRows[+b.closest('.gr').dataset.r];if((r.boys|0)+(r.girls|0)<1)break;edit(()=>addRow(r));renderAll();const m=$('#rowMsg');if(m)m.textContent='Grupa je dodata u red ispred scene u svim figurama i tamo stoji. Premjesti je u figurama gdje treba da pleše.';return}
+    case 'plan':openPlan();return;
+    case 'goKor':tab='kor';break;
+    case 'endClr':edit(()=>{delete f.end;editPhase='start'});break;
+    case 'endEdit':setPhase('end');return;
+    case 'stepAdd':edit(()=>{f.seq=f.seq||[];const id=b.closest('.lib').dataset.s,l=f.seq[f.seq.length-1];if(l&&l.id===id)l.x=(l.x||1)+1;else f.seq.push({id,x:1});syncSteps(f)});break;
+    case 'kombAdd':{const k=allKomb().find(x=>x.id===b.closest('.lib').dataset.k);if(k)edit(()=>{f.seq=[...(f.seq||[]),...k.s.map(q=>({...q}))];syncSteps(f)});break}
+    case 'sqInc':case 'sqDec':case 'sqDel':case 'sqUp':{const i=+b.closest('.sq').dataset.i;edit(()=>{const q=f.seq[i];if(a==='sqInc')q.x=(q.x||1)+1;if(a==='sqDec')q.x=Math.max(1,(q.x||1)-1);if(a==='sqDel')f.seq.splice(i,1);if(a==='sqUp'&&i>0)[f.seq[i-1],f.seq[i]]=[f.seq[i],f.seq[i-1]];syncSteps(f)});break}
+    case 'sqClr':edit(()=>{f.seq=[];f.steps=''});break;
+    case 'kombSave':LIB.komb.push({id:'mk'+uid(),n:$('#kombName').value.trim()||'Moja kombinacija',s:f.seq.map(q=>({...q}))});saveLib();break;
+    case 'kombDel':LIB.komb=LIB.komb.filter(x=>x.id!==b.closest('.lib').dataset.k);saveLib();break;
+    case 'stepNew':{const n=$('#nsN').value.trim(),t=$('#nsT').value.trim();if(!n||!t){$('#korMsg').textContent='Upiši naziv i brojanje.';return}LIB.steps.push({id:'ms'+uid(),n,t,o:$('#nsO').value.trim()});saveLib();break}
+    case 'stepDel':LIB.steps=LIB.steps.filter(x=>x.id!==b.closest('.lib').dataset.s);saveLib();break;
+    case 'mySave':{const ord=P.dancers.map(d=>d.id).filter(id=>ids.includes(id)&&AP[id]);if(ord.length<2)break;const c=centroid(AP,ord);LIB.forms.push({id:uid(),n:$('#myN').value.trim()||'Moja formacija '+(LIB.forms.length+1),pts:ord.map(id=>[+(AP[id][0]-c[0]).toFixed(3),+(AP[id][1]-c[1]).toFixed(3)])});saveLib();break}
+    case 'myDel':LIB.forms=LIB.forms.filter(x=>x.id!==b.dataset.id);saveLib();break;
+    case 'prjOpen':{const x=lista()[b.closest('.lib').dataset.p];if(x)openProject(x.data);return}
+    case 'prjDel':delAsk=b.closest('.lib').dataset.p;break;
+    case 'prjDelY':{const id=delAsk;delAsk=null;const L=lista();delete L[id];try{localStorage.setItem(PKEY,JSON.stringify(L))}catch(er){}if(id===P.pid){const r=Object.values(L).sort((x,y)=>y.upd-x.upd)[0];openProject(r?r.data:newProject());return}break}
+    case 'prjNew':saveNow();openProject(newProject());return;
+    case 'prjCopy':{saveNow();const c=JSON.parse(JSON.stringify(P));c.pid=uid();c.name=(c.name||'')+' (kopija)';openProject(c);return}
+    case 'dlJson':saveFile(fname('json'),JSON.stringify({...P,lib:LIB}),$('#dlMsg'));return;
+    case 'dlTxt':saveFile(fname('txt'),planText(),$('#dlMsg'));return;
+    case 'vid':openVid();return;
+    case 'copy':{const s=JSON.stringify({...P,lib:LIB});try{navigator.clipboard.writeText(s).then(()=>$('#copied').textContent='Kopirano.',()=>{$('#imp').value=s;$('#copied').textContent='Označi tekst ispod i kopiraj ga.'})}catch(er){$('#imp').value=s}return}
+    case 'imp':doImport($('#imp').value);return;
+  }
+  if(a!=='newFig'&&a!=='dupFig'&&a!=='delFig'&&a!=='figL'&&a!=='figR')renderPanel();
+  renderStage();
+});
+
+/* ---------- dodir na pozornici ---------- */
+let drag=null;
+function toStage(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=svg.getScreenCTM();if(!m)return[0,0];const r=pt.matrixTransform(m.inverse());return[r.x,r.y]}
+function hit(p,pos){let best=null,bd=.38;for(const d of P.dancers){const q=pos[d.id];if(!q)continue;const dd=Math.hypot(q[0]-p[0],q[1]-p[1]);if(dd<bd){bd=dd;best=d.id}}return best}
+svg.addEventListener('pointerdown',e=>{
+  if(view!=='edit'){if(playing)pause();selFig=figAt(curBar).i;view='edit';editPhase='start';renderAll();return}
+  const AP=actPos(),p=toStage(e),id=hit(p,AP);try{svg.setPointerCapture(e.pointerId)}catch(er){}
+  if(id){if(multi||e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id))sel=new Set([id]);
+    drag={s:p,ids:[...sel].filter(x=>AP[x]),o:Object.fromEntries([...sel].filter(x=>AP[x]).map(x=>[x,[AP[x][0],AP[x][1]]])),mv:false}}
+  else{drag={box:1};box={a:p,b:p};if(!multi)sel.clear()}
+  renderStage();
+});
+svg.addEventListener('pointermove',e=>{
+  if(!drag)return;const p=toStage(e),AP=actPos();
+  if(drag.box){box.b=p;renderStage();return}
+  const dx=p[0]-drag.s[0],dy=p[1]-drag.s[1];
+  if(!drag.mv&&Math.hypot(dx,dy)<.06)return;if(!drag.mv){pushU();drag.mv=true}
+  for(const id of drag.ids){let q=[drag.o[id][0]+dx,drag.o[id][1]+dy];if(snap)q=q.map(v=>Math.round(v*4)/4);AP[id]=clampP(q)}
+  renderStage();
+});
+const endDrag=()=>{if(!drag)return;
+  if(drag.box&&box){const AP=actPos(),x0=Math.min(box.a[0],box.b[0]),x1=Math.max(box.a[0],box.b[0]),y0=Math.min(box.a[1],box.b[1]),y1=Math.max(box.a[1],box.b[1]);
+    if(x1-x0>.1||y1-y0>.1)for(const d of P.dancers){const q=AP[d.id];if(q&&q[0]>=x0&&q[0]<=x1&&q[1]>=y0&&q[1]<=y1)sel.add(d.id)}box=null}
+  if(drag.mv){save();renderTL()}drag=null;renderStage();if(tab==='form')renderPanel()};
+svg.addEventListener('pointerup',endDrag);svg.addEventListener('pointercancel',endDrag);
+
+/* ---------- ostali događaji ---------- */
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;genAsk=false;renderPanel()}});
+$('#vseg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;if(view==='edit'){if(playing)pause();selFig=figAt(curBar).i;editPhase='start';renderTL();renderPanel()}renderStage();upT()});
+$('#pname').addEventListener('change',e=>{pushU();P.name=e.target.value;save()});
+$('#bPlan').onclick=openPlan;$('#bVid').onclick=openVid;$('#phase').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setPhase(b.dataset.p)});$('#undo').onclick=undo;$('#redo').onclick=redo;
+$('#bPlay').onclick=()=>playing?pause():play();
+$('#bStart').onclick=()=>{seek(0);if(!playing)view='sim';renderStage();upT();$('#tl').scrollLeft=0};
+$('#bMet').onclick=()=>{metro=!metro;ensureAC();upT()};
+$('#speed').onchange=e=>{const wasP=playing;if(wasP)pause();speed=+e.target.value;if(wasP)play()};
+$('#zIn').onclick=()=>{ppb=Math.min(60,ppb*1.4);renderTL()};$('#zOut').onclick=()=>{ppb=Math.max(4,ppb/1.4);renderTL()};
+$('#tli').addEventListener('click',e=>{const b=e.target.closest('.blk');if(b)return selectFig(+b.dataset.i);
+  const x=e.clientX-$('#tli').getBoundingClientRect().left;view='sim';seek(Math.max(0,x/ppb));renderTL()});
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(e.code==='Space'){e.preventDefault();playing?pause():play()}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}});
+
+/* ---------- start ---------- */
+try{P=JSON.parse(localStorage.getItem(KEY))}catch(e){P=null}
+if(!P||!Array.isArray(P.figs)||!P.figs.length||!Array.isArray(P.dancers)){P=null;P=generate({...DEF});P.name='Kolo – primjer (10 dječaka, 6 djevojčica)'}
+fopt.sp=(AGES[rowsOf(P.gen)[0].age]||AGES.srednji).sp;
+if(!P.pid)P.pid=uid();P.figs.forEach(f=>{if(f.seq)f.seq=f.seq.filter(q=>q&&q.id)});saveNow();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+renderAll();
+idbGet('song').then(s=>{if(s&&s.buf){P.song=s.name;loadBuf(s.buf,s.type);if(tab==='muz')renderPanel()}});
+}
+</script>
+</body>
+</html>

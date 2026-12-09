@@ -1,0 +1,60 @@
+FOLKLOR KOREOGRAF – samostalna aplikacija
+==========================================
+
+U ovom folderu je cijela aplikacija:
+  index.html            – aplikacija
+  manifest.webmanifest  – naziv i ikona za početni ekran
+  sw.js                 – omogućava rad bez interneta
+  icon-*.png, apple-touch-icon.png – ikone
+
+Aplikacija ne treba Claude, nalog ni pretplatu. Treba je samo jednom
+staviti na internet (besplatno), da je Safari na iPhoneu/iPadu može otvoriti.
+Kad je jednom otvoriš, radi i bez interneta.
+
+
+KAKO JE STAVITI NA INTERNET (Netlify, besplatno) – s računara
+---------------------------------------------------------------
+1. Raspakuj zip, tako da imaš folder "folklor-koreograf".
+2. Otvori https://app.netlify.com/drop u pregledniku.
+3. Prevuci cijeli folder na tu stranicu.
+4. Dobićeš adresu, npr. https://nesto-nasumicno.netlify.app
+5. VAŽNO: odmah napravi besplatni Netlify nalog i "preuzmi" (claim)
+   stranicu – inače je Netlify nakon kratkog vremena briše.
+6. U postavkama stranice možeš promijeniti ime, npr.
+   https://moj-koreograf.netlify.app
+
+Nova verzija aplikacije: u Netlifyju otvori svoju stranicu → Deploys
+i prevuci novi folder. Tvoje koreografije na telefonu ostaju.
+
+(Može i preko GitHub Pages ili Cloudflare – bilo koji hosting za
+obične web stranice radi.)
+
+
+NA IPHONEU / IPADU
+------------------
+1. Otvori svoju adresu u Safariju.
+2. Podijeli → Dodaj na početni ekran.
+3. Ubuduće otvaraj aplikaciju preko te ikone.
+
+
+GDJE SE ČUVAJU KOREOGRAFIJE
+---------------------------
+Sve se čuva na samom uređaju (u Safariju), ne na internetu.
+- Svaki uređaj ima svoje koreografije.
+- Ako obrišeš podatke Safarija ili ukloniš ikonu, koreografije nestaju.
+- Zato povremeno: Nacrt → "Sačuvaj fajl koreografije" (.json) –
+  to je rezervna kopija, a na drugom uređaju je otvoriš preko
+  "uvezi .json fajl".
+
+Prebacivanje iz verzije na claude.ai: tamo Nacrt → "Sačuvaj fajl
+koreografije", pa ovdje Nacrt → "uvezi .json fajl". Tvoji koraci,
+kombinacije i formacije dolaze s njim.
+
+
+VIDEO ZA DJECU
+--------------
+Video → izaberi šta snimaš → Počni snimanje. Drži ekran upaljen dok
+traje. Na kraju "Pošalji ili sačuvaj…" otvara meni za dijeljenje
+(Viber, WhatsApp, Sačuvaj video u Fotografije, Sačuvaj u Fajlove).
+
+Djeca ne trebaju aplikaciju – samo video.
